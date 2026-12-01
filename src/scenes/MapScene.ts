@@ -1,5 +1,6 @@
 import * as ex from 'excalibur';
 import * as art from '../art/draw';
+import { music } from '../audio/music';
 import { isMuted, sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
 import { completedCount, isUnlocked, loadProgress, setDevUnlockAll } from '../progress';
@@ -81,6 +82,7 @@ export class MapScene extends ex.Scene {
   }
 
   override onActivate(ctx: ex.SceneActivationContext<MapActivation>): void {
+    music.play('map');
     this.rebuild(ctx.data?.completed);
   }
 

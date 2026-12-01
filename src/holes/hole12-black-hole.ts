@@ -19,7 +19,7 @@ export const hole12: HoleDef = {
   tee: [640, 610],
   cup: [790, 200],
   ground: [circle(640, 380, 290, 8, Math.PI / 8)],
-  wells: [{ pos: [640, 380], radius: 200, strength: 450, core: 24, art: 'blackhole' }],
+  wells: [{ pos: [640, 380], radius: 210, strength: 550, core: 24, art: 'blackhole' }],
   movers: [
     {
       art: 'sleigh',

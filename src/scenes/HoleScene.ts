@@ -1,5 +1,7 @@
 import * as ex from 'excalibur';
 import * as art from '../art/draw';
+import { music } from '../audio/music';
+import type { SongId } from '../audio/songs';
 import { sfx, toggleMute, unlock } from '../audio/sfx';
 import { BALL_RADIUS, CUP_RADIUS, CourseWorld, type WorldEvent, noRestRadius, puttSpeed, v } from '../course/world';
 import type { HoleDef } from '../holes/types';
@@ -265,6 +267,7 @@ export class HoleScene extends ex.Scene {
     this.hintEl.graphics.opacity = 1;
     this.state = 'ready';
     this.updateHud();
+    music.play(`hole${this.hole.id}` as SongId); // keeps playing if it already is
   }
 
   private showBall() {
@@ -491,7 +494,7 @@ export class HoleScene extends ex.Scene {
     this.state = 'sunk';
     this.ball.vel = ex.vec(0, 0);
     this.ball.pos = this.course.cup.clone();
-    sfx.sink();
+    music.stinger('clear');
     this.ballActor.actions.clearActions();
     this.ballActor.actions
       .moveTo({ pos: this.course.cup, duration: 120 })

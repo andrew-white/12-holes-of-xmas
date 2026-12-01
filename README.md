@@ -71,6 +71,8 @@ src/
   scenes/HoleScene.ts  Playing a hole: input, HUD, elf, effects
   art/draw.ts          All graphics, drawn in code (no image files)
   audio/sfx.ts         Sound effects, synthesized with Web Audio (no audio files)
+  audio/music.ts       Chiptune sequencer: pulse/triangle/noise channels, like an NES
+  audio/songs.ts       The soundtrack, written as text (map theme, one loop per hole, clear jingle)
   progress.ts          Best scores in localStorage
 docs/DESIGN.md         Design notes and hole lineup
 tools/balance-check.js Hole balance checker (see below)
@@ -81,6 +83,14 @@ tools/balance-check.js Hole balance checker (see below)
 Holes are plain data. Copy one of the files in `src/holes/`, edit the geometry and features (see
 `src/holes/types.ts` for everything available), and add it to `src/holes/index.ts`. The scene, art and
 physics are built from the data automatically.
+
+### Music
+
+The soundtrack is generated live by a small chiptune sequencer, with no audio files. Each song in
+`src/audio/songs.ts` is a short loop: a melody written as note names (`C5 E5:4 r G5`), a chord per bar, a
+bass style and drum patterns. The notation is documented at the top of that file. To try a change, edit a
+song and reload; to check its levels, run `(await import('/src/audio/music.ts')).measure('hole3', 10)` in
+the console.
 
 ### Tuning
 

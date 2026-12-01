@@ -1,51 +1,15 @@
 /**
  * Tiny synthesized sound effects via Web Audio. No audio files needed.
- * The AudioContext is created lazily on the first user gesture (browser autoplay rules).
+ * They play through the shared sfx bus once audio is unlocked by a user gesture.
  */
+import { getAudio, isMuted } from './context';
 
-let ctx: AudioContext | null = null;
-let master: GainNode | null = null;
-let muted = false;
-
-try {
-  muted = localStorage.getItem('twelve-holes-muted') === '1';
-} catch {
-  /* storage unavailable */
-}
+export { isMuted, toggleMute, unlockAudio as unlock } from './context';
 
 function audio(): { ctx: AudioContext; out: GainNode } | null {
-  if (muted) return null;
-  try {
-    if (!ctx) {
-      ctx = new AudioContext();
-      master = ctx.createGain();
-      master.gain.value = 0.5;
-      master.connect(ctx.destination);
-    }
-    if (ctx.state === 'suspended') void ctx.resume();
-    return { ctx, out: master! };
-  } catch {
-    return null;
-  }
-}
-
-export function isMuted() {
-  return muted;
-}
-
-export function toggleMute() {
-  muted = !muted;
-  try {
-    localStorage.setItem('twelve-holes-muted', muted ? '1' : '0');
-  } catch {
-    /* ignore */
-  }
-  return muted;
-}
-
-/** Call from any pointer/key handler so the context unlocks early. */
-export function unlock() {
-  audio();
+  const g = getAudio();
+  if (!g || isMuted()) return null;
+  return { ctx: g.ctx, out: g.sfx };
 }
 
 function tone(freq: number, dur: number, type: OscillatorType, vol: number, delay = 0, slideTo?: number) {

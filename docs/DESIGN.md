@@ -53,6 +53,7 @@ light all twelve and the star on top shines.
 | Constellation map | `src/scenes/MapScene.ts` |
 | Save data | `src/progress.ts` |
 | Sound effects (synthesized) | `src/audio/sfx.ts` |
+| Music: chiptune sequencer + songs | `src/audio/music.ts`, `src/audio/songs.ts` |
 
 ## Tuning tools
 
@@ -67,4 +68,4 @@ light all twelve and the star on top shines.
 
 ## Open questions / later
 
-- Elf golfer art pass, music, hole names from the naming session, mobile/touch tuning, a 13th star hole.
+- Elf golfer art pass, hole names from the naming session, mobile/touch tuning, a 13th star hole.
