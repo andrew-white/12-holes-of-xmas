@@ -1,0 +1,90 @@
+# The Twelve Holes of Christmas
+
+Space mini golf for a holiday game jam. You play as an elf putting a glass ornament across twelve tiny
+planets. The level select is a Christmas tree drawn in the stars: every ornament on the tree is a planet,
+and every planet is a hole. Sink a hole to light its ornament; light all twelve and the star on top shines.
+
+Built with [ExcaliburJS](https://excaliburjs.com/) and TypeScript. The jam's rules: use Excalibur, and be
+both **Christmas** and **outer space** themed.
+
+## How to play
+
+- **Drag back** from anywhere on the screen and **release** to putt. The arrow shows direction and power
+  (green is gentle, red is full strength).
+- Fewest strokes wins. Each hole has a par, and your best score is saved in the browser.
+- Falling off into space, or into the black hole, shatters your ornament: **+1 stroke** and you replay from
+  where you last stopped.
+
+| Key | Action |
+|---|---|
+| Esc | Cancel an aim, or go back to the map |
+| R | Restart the hole |
+| Enter | Continue after sinking a hole; on the map, play the next hole |
+| M | Sound on/off |
+
+## The holes
+
+Each planet brings its own physics, with a Christmas skin on top:
+
+| # | Planet | What's new |
+|---|---|---|
+| 1 | Candy Cane Moon | Walls and peppermint bumpers |
+| 2 | Frostbite Outpost | Ice: almost no friction; snowdrifts as brakes |
+| 3 | Wrapping Paper World | Bouncy ribbon walls, sticky tape, a first gravity well |
+| 4 | Gingerbread Planet | Walls that crumble after a few hits |
+| 5 | Toy Workshop | Conveyor belts and marching toy drums |
+| 6 | Snow Globe | A snowy hill that pushes the ball away |
+| 7 | Cocoa Giant | Wind bands |
+| 8 | Chimney Network | Chimneys that teleport between rooftops |
+| 9 | Coal Asteroid Belt | No walls; drifting coal |
+| 10 | Twin Moons | Orbiting moons with gravity |
+| 11 | Aurora Planet | Light bridges that blink on and off |
+| 12 | The Black Hole | The finale |
+
+## Running it
+
+Requires Node.js 20.19+ or 22.12+ (a Vite requirement).
+
+```bash
+npm install
+npm run dev       # dev server at http://localhost:5173
+npm run build     # type-check and build to dist/
+npm run preview   # serve the production build
+```
+
+The build uses relative paths, so `dist/` can be zipped and uploaded as-is to itch.io or any static host.
+
+## Project layout
+
+```
+src/
+  main.ts              Engine setup and scene list
+  holes/               One file per hole (pure data) + shared types and shape helpers
+  course/world.ts      Course simulation: walls, movers, wells, zones, chimneys, rules
+  physics.ts           Ball collision and friction math
+  scenes/MapScene.ts   The constellation tree (level select)
+  scenes/HoleScene.ts  Playing a hole: input, HUD, elf, effects
+  art/draw.ts          All graphics, drawn in code (no image files)
+  audio/sfx.ts         Sound effects, synthesized with Web Audio (no audio files)
+  progress.ts          Best scores in localStorage
+docs/DESIGN.md         Design notes and hole lineup
+tools/balance-check.js Hole balance checker (see below)
+```
+
+### Adding or changing a hole
+
+Holes are plain data. Copy one of the files in `src/holes/`, edit the geometry and features (see
+`src/holes/types.ts` for everything available), and add it to `src/holes/index.ts`. The scene, art and
+physics are built from the data automatically.
+
+### Tuning
+
+- Putt power, friction and cup behaviour are constants at the top of `src/course/world.ts`.
+- `tools/balance-check.js` fires about 1,400 simulated putts per hole through the real physics and reports
+  the fewest strokes found, the hole-in-one rate, how often the ball is lost, and the longest roll. Run the
+  dev server, open the game, and paste the file into the browser console.
+
+### Dev shortcuts
+
+Only on the dev server: `window.game` is the Excalibur engine, **U** on the map unlocks every hole, and
+**N** during a hole skips to the next one.
