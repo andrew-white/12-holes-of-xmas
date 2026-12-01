@@ -50,6 +50,17 @@ export function completedCount(): number {
   return Object.keys(loadProgress().best).length;
 }
 
+/** Wipe all saved scores (the map's "Start over"). */
+export function clearProgress() {
+  cache = { best: {} };
+  devUnlockAll = false;
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 let devUnlockAll = false;
 export function setDevUnlockAll(on: boolean) {
   devUnlockAll = on;

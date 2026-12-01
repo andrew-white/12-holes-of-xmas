@@ -64,6 +64,12 @@ export const sfx = {
     tone(2093, 0.14, 'sine', 0.12, 0.03);
     noise(0.08, 0.06, 6000);
   },
+  lip(speed: number) {
+    // A little metallic rattle off the cup's rim
+    const v = Math.min(1, speed / 600);
+    tone(1400, 0.05, 'triangle', 0.08 + v * 0.1);
+    tone(1870, 0.06, 'triangle', 0.05 + v * 0.06, 0.03);
+  },
   ribbon() {
     tone(500, 0.18, 'sine', 0.2, 0, 900);
   },

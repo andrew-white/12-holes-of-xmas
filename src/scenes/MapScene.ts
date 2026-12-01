@@ -3,8 +3,8 @@ import * as art from '../art/draw';
 import { music } from '../audio/music';
 import { isMuted, sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
-import { completedCount, isUnlocked, loadProgress, setDevUnlockAll } from '../progress';
-import { DIM_TEXT, GOLD, screenText, text } from '../ui';
+import { clearProgress, completedCount, isUnlocked, loadProgress, setDevUnlockAll } from '../progress';
+import { DIM_TEXT, GOLD, makeButton, screenText, text } from '../ui';
 import { type MapActivation, fade } from './HoleScene';
 
 const ORNAMENT_R = 26;
@@ -32,6 +32,7 @@ export class MapScene extends ex.Scene {
   private info!: { title: ex.Text; sub: ex.Text; detail: ex.Text };
   private totalText!: ex.Text;
   private muteText!: ex.Text;
+  private confirm: ex.Entity[] = [];
 
   constructor(holes: HoleDef[]) {
     super();
@@ -68,6 +69,8 @@ export class MapScene extends ex.Scene {
 
     this.input.keyboard.on('press', (e) => {
       unlock();
+      if (e.key === ex.Keys.Escape) this.closeReset();
+      if (this.confirm.length) return;
       if (e.key === ex.Keys.Enter || e.key === ex.Keys.Space) this.play(this.nextHole());
       if (e.key === ex.Keys.M) {
         toggleMute();
@@ -93,7 +96,7 @@ export class MapScene extends ex.Scene {
   }
 
   private play(hole: HoleDef) {
-    if (!isUnlocked(hole.id)) return;
+    if (this.confirm.length || !isUnlocked(hole.id)) return;
     sfx.click();
     void this.engine.goToScene(`hole${hole.id}`, { sourceOut: fade('out'), destinationIn: fade('in') });
   }
@@ -203,7 +206,40 @@ export class MapScene extends ex.Scene {
       }
     }
 
+    if (done > 0) add(makeButton('Start over', 1105, 655, 150, 38, false, () => this.openReset(), 60));
+
     this.refreshTexts();
     this.showInfo(null);
+  }
+
+  // ---- Start over --------------------------------------------------------
+
+  private openReset() {
+    if (this.confirm.length) return;
+    const cx = art.VIEW_W / 2;
+    const cy = art.VIEW_H / 2;
+    const dim = new ex.ScreenElement({ x: 0, y: 0, z: 300 });
+    dim.graphics.use(new ex.Rectangle({ width: art.VIEW_W, height: art.VIEW_H, color: ex.Color.fromRGB(5, 6, 15, 0.7) }));
+    dim.graphics.anchor = ex.vec(0, 0);
+    const box = new ex.ScreenElement({ x: cx - 240, y: cy - 105, z: 301 });
+    box.graphics.use(art.panel(480, 210, 0.95));
+    this.confirm = [
+      dim,
+      box,
+      screenText(text('Start over?', 32, ex.Color.White, ex.TextAlign.Center, true), cx, cy - 80, 302),
+      screenText(text('This clears every score and locks the planets again.', 17, DIM_TEXT, ex.TextAlign.Center), cx, cy - 30, 302),
+      makeButton('Cancel', cx - 190, cy + 30, 170, 48, false, () => this.closeReset(), 303),
+      makeButton('Clear progress', cx + 20, cy + 30, 170, 48, true, () => {
+        clearProgress();
+        this.closeReset();
+        this.rebuild();
+      }, 303),
+    ];
+    for (const e of this.confirm) this.add(e);
+  }
+
+  private closeReset() {
+    for (const e of this.confirm) e.kill();
+    this.confirm = [];
   }
 }

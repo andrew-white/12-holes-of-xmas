@@ -11,7 +11,9 @@ both **Christmas** and **outer space** themed.
 
 - **Drag back** from anywhere on the screen and **release** to putt. The arrow shows direction and power
   (green is gentle, red is full strength).
-- Fewest strokes wins. Each hole has a par, and your best score is saved in the browser.
+- Fewest strokes wins. Each hole has a par, and your best score is saved in the browser. **Start over** on
+  the map clears it.
+- Like a real cup, a slow ball drops in, but a fast one can skim over the hole and gets knocked off line by the lip.
 - Falling off into space, or into the black hole, shatters your ornament: **+1 stroke** and you replay from
   where you last stopped.
 

@@ -21,7 +21,13 @@ const LONG_ROLL = 6; // after this many seconds, extra drag ramps in so nothing 
 const MAX_ROLL = 10; // hard stop (e.g. a ball pinned to an orbiting moon)
 const CUP_PULL_RANGE = 24; // the cup is a tiny wormhole that tugs nearby ornaments
 const CUP_PULL = 900;
-const CUP_CAPTURE_SPEED = 430;
+// Rolling over the hole works like real golf: while the ball's center is over the hole it is
+// falling. Stay over it long enough (slow, or through the middle) and it drops in; skim across
+// fast and it clips the far lip, which bends its path and slows it. Slow lips rattle back in.
+const CUP_FALL_GRAVITY = 3000; // px/s²
+const CUP_FALL_DEPTH = 6.5; // px fallen before it's in (about 0.6 x ball radius)
+export const CUP_DROP = 5000; // px/s² pull toward the cup center while over the hole (bends grazes)
+export const LIP_CLIMB = 240; // outward speed (px/s) it costs to climb out over the lip
 const TELEPORT_RADIUS = 16;
 const BREAK_MIN_SPEED = 120;
 
@@ -49,6 +55,7 @@ export interface Pose {
 export type WorldEvent =
   | { type: 'wall'; speed: number; style: WallStyle }
   | { type: 'bumper'; index: number; speed: number }
+  | { type: 'lip'; speed: number }
   | { type: 'mover'; index: number; speed: number }
   | { type: 'crack'; wall: number }
   | { type: 'break'; wall: number }
@@ -131,6 +138,7 @@ export class CourseWorld {
   private teleportLock: Vector | null = null;
   private slowTime = 0;
   private rollTime = 0;
+  private overCupTime = 0;
 
   constructor(hole: HoleDef) {
     this.hole = hole;
@@ -174,11 +182,13 @@ export class CourseWorld {
   startRoll() {
     this.slowTime = 0;
     this.rollTime = 0;
+    this.overCupTime = 0;
   }
 
   reset() {
     this.time = 0;
     this.rollTime = 0;
+    this.overCupTime = 0;
     this.teleportLock = null;
     this.slowTime = 0;
     for (const w of this.walls) {
@@ -291,6 +301,36 @@ export class CourseWorld {
     return events;
   }
 
+  /**
+   * Over-the-hole physics for one substep.
+   * Returns 'in' when the ball has dropped, otherwise how hard it hit the lip (0 if it didn't).
+   */
+  private cupRim(ball: Ball, wasOverCup: boolean, h: number): number | 'in' {
+    const out = ball.pos.sub(this.cup);
+    const d = out.magnitude;
+    if (d < CUP_RADIUS) {
+      // Over the hole: it's falling, and it gets tipped toward the middle.
+      this.overCupTime += h;
+      if (0.5 * CUP_FALL_GRAVITY * this.overCupTime ** 2 > CUP_FALL_DEPTH) return 'in';
+      if (d > 1e-3) ball.vel = ball.vel.sub(out.scale((CUP_DROP * h) / d));
+      return 0;
+    }
+    this.overCupTime = 0;
+    if (!wasOverCup) return 0;
+    // Crossing back over the rim: it has to climb the lip.
+    const n = out.scale(1 / d);
+    const vn = ball.vel.dot(n);
+    const vt = ball.vel.sub(n.scale(vn));
+    if (vn > LIP_CLIMB) {
+      ball.vel = vt.scale(0.95).add(n.scale(Math.sqrt(vn * vn - LIP_CLIMB * LIP_CLIMB)));
+    } else {
+      // Not enough to get out: it knocks off the far lip and rattles back in.
+      ball.pos = this.cup.add(n.scale(CUP_RADIUS - 0.5));
+      ball.vel = vt.scale(0.85).sub(n.scale(Math.max(0, vn) * 0.4));
+    }
+    return Math.max(vn, 1);
+  }
+
   step(ball: Ball, dt: number): WorldEvent[] {
     const events: WorldEvent[] = [];
     const { acc, friction } = this.forceAt(ball.pos);
@@ -305,8 +345,17 @@ export class CourseWorld {
     const bumperHits = new Map<number, number>();
     const wallHits = new Map<number, number>();
 
+    let lipHit = 0;
+
     for (let s = 0; s < steps; s++) {
+      const wasOverCup = ball.pos.distance(this.cup) < CUP_RADIUS;
       ball.pos = ball.pos.add(ball.vel.scale(h));
+      const rim = this.cupRim(ball, wasOverCup, h);
+      if (rim === 'in') {
+        events.push({ type: 'sink' });
+        return events;
+      }
+      lipHit = Math.max(lipHit, rim);
 
       this.walls.forEach((w, wi) => {
         if (w.broken) return;
@@ -333,6 +382,7 @@ export class CourseWorld {
     }
 
     if (wallHit > 0) events.push({ type: 'wall', speed: wallHit, style: wallStyle });
+    if (lipHit > 0) events.push({ type: 'lip', speed: lipHit });
     bumperHits.forEach((speed, index) => events.push({ type: 'bumper', index, speed }));
     wallHits.forEach((speed, wi) => {
       const w = this.walls[wi];
@@ -364,10 +414,8 @@ export class CourseWorld {
       }
     }
 
-    // Cup capture
-    const cupDist = ball.pos.distance(this.cup);
-    const curSpeed = ball.vel.magnitude;
-    if ((cupDist < CUP_RADIUS * 0.75 && curSpeed < CUP_CAPTURE_SPEED) || (cupDist < CUP_RADIUS && curSpeed < 120)) {
+    // A ball that comes to (nearly) a stop over the hole is in, too.
+    if (ball.pos.distance(this.cup) < CUP_RADIUS && ball.vel.magnitude < 120) {
       events.push({ type: 'sink' });
       return events;
     }

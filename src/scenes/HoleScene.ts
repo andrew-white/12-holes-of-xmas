@@ -375,6 +375,9 @@ export class HoleScene extends ex.Scene {
           else sfx.wall(e.speed);
           if (e.speed > 550) this.camera.shake(3, 3, 120);
           break;
+        case 'lip':
+          sfx.lip(e.speed);
+          break;
         case 'bumper': {
           sfx.bumper();
           const a = this.bumperActors[e.index];
