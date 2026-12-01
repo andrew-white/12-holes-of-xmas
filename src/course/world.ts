@@ -12,7 +12,7 @@ import {
 // ---- Tuning ---------------------------------------------------------------
 export const BALL_RADIUS = 11;
 export const CUP_RADIUS = 17;
-const ROLLING_RESISTANCE = 140; // px/s² constant deceleration
+export const ROLLING_RESISTANCE = 140; // px/s² constant deceleration
 const DRAG = 0.55; // 1/s proportional deceleration
 const STOP_SPEED = 5;
 const SLOW_SPEED = 30; // below this for SLOW_TIME, call it stopped (prevents endless creeping)
@@ -73,6 +73,14 @@ interface RuntimeWell {
   radius: number;
   strength: number;
   core: number;
+}
+
+/**
+ * Inside this distance a well pulls harder than friction can hold, so a ball
+ * can't come to rest there (0 if it never overpowers friction).
+ */
+export function noRestRadius(radius: number, strength: number): number {
+  return strength > ROLLING_RESISTANCE ? radius * (1 - ROLLING_RESISTANCE / strength) : 0;
 }
 
 export function moverPose(def: MoverDef, t: number): Pose {

@@ -743,7 +743,8 @@ function influenceRings(ctx: CanvasRenderingContext2D, c: number, radius: number
   ctx.restore();
 }
 
-export function well(art: 'teaser' | 'mound' | 'blackhole', radius: number, core: number): ex.Canvas {
+/** `danger` = radius inside which the ball can't rest; drawn as a warning ring. */
+export function well(art: 'teaser' | 'mound' | 'blackhole', radius: number, core: number, danger = 0): ex.Canvas {
   const size = Math.ceil(radius * 2 + 10);
   const c = size / 2;
   return new ex.Canvas({
@@ -781,8 +782,25 @@ export function well(art: 'teaser' | 'mound' | 'blackhole', radius: number, core
         ctx.fill();
         return;
       }
-      // Black hole: influence rings, a spiral accretion disk, and a pitch-black core.
+      // Black hole: influence rings, a danger ring, a spiral accretion disk, and a pitch-black core.
       influenceRings(ctx, c, radius, '#ff9a3d');
+      if (danger > 0) {
+        const glow = ctx.createRadialGradient(c, c, danger * 0.6, c, c, danger);
+        glow.addColorStop(0, 'rgba(255, 60, 60, 0)');
+        glow.addColorStop(1, 'rgba(255, 60, 60, 0.16)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(c, c, danger, 0, TAU);
+        ctx.fill();
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 90, 80, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 6]);
+        ctx.beginPath();
+        ctx.arc(c, c, danger, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      }
       const disk = core * 3.2;
       const g = ctx.createRadialGradient(c, c, core * 0.8, c, c, disk);
       g.addColorStop(0, 'rgba(255, 220, 140, 1)');

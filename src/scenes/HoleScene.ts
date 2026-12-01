@@ -1,7 +1,7 @@
 import * as ex from 'excalibur';
 import * as art from '../art/draw';
 import { sfx, toggleMute, unlock } from '../audio/sfx';
-import { BALL_RADIUS, CUP_RADIUS, CourseWorld, type WorldEvent, puttSpeed, v } from '../course/world';
+import { BALL_RADIUS, CUP_RADIUS, CourseWorld, type WorldEvent, noRestRadius, puttSpeed, v } from '../course/world';
 import type { HoleDef } from '../holes/types';
 import type { Ball } from '../physics';
 import { loadProgress, recordScore } from '../progress';
@@ -103,7 +103,8 @@ export class HoleScene extends ex.Scene {
     // Gravity wells / mounds
     for (const w of hole.wells ?? []) {
       const a = new ex.Actor({ pos: v(w.pos), z: 0.5 });
-      a.graphics.use(art.well(w.art, w.radius, w.core ?? 0));
+      const danger = w.art === 'blackhole' ? noRestRadius(w.radius, w.strength) : 0;
+      a.graphics.use(art.well(w.art, w.radius, w.core ?? 0, danger));
       if (w.art === 'blackhole') a.angularVelocity = 0.7;
       if (w.art === 'teaser') a.angularVelocity = 0.5;
       this.add(a);
