@@ -1,0 +1,1297 @@
+import * as ex from 'excalibur';
+import type { HoleDef, PlanetTheme, Point, WallStyle, ZoneDef } from '../holes/types';
+
+/**
+ * All art is drawn procedurally with the 2D canvas API and wrapped in
+ * Excalibur `Canvas` graphics. No image assets to wait on during the jam;
+ * swap in sprites later if there's time.
+ */
+
+export const VIEW_W = 1280;
+export const VIEW_H = 720;
+const TAU = Math.PI * 2;
+
+export const CHIMNEY_COLORS = ['#ff6b7f', '#6bffb0', '#6bc5ff', '#ffd96b'];
+
+function tracePolygon(ctx: CanvasRenderingContext2D, pts: Point[], closed = true) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  if (closed) ctx.closePath();
+}
+
+/** Seeded RNG so procedural details are identical every load. */
+export function mulberry32(seed: number) {
+  return () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function star(ctx: CanvasRenderingContext2D, x: number, y: number, outer: number, inner: number, points = 5) {
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outer : inner;
+    const a = -Math.PI / 2 + (i * Math.PI) / points;
+    ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+  }
+  ctx.closePath();
+}
+
+/** Bounding box of points, padded. */
+function bounds(pts: Point[], pad: number) {
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const x = Math.floor(Math.min(...xs) - pad);
+  const y = Math.floor(Math.min(...ys) - pad);
+  return { x, y, w: Math.ceil(Math.max(...xs) + pad) - x, h: Math.ceil(Math.max(...ys) + pad) - y };
+}
+
+// ---------------------------------------------------------------------------
+// Backgrounds and course
+// ---------------------------------------------------------------------------
+
+export function starfield(seed = 7): ex.Canvas {
+  return new ex.Canvas({
+    width: VIEW_W,
+    height: VIEW_H,
+    cache: true,
+    draw: (ctx) => {
+      const rand = mulberry32(seed);
+      const bg = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+      bg.addColorStop(0, '#070a1f');
+      bg.addColorStop(1, '#120a24');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+      // Soft nebulae in Christmas red and green.
+      const nebulae: [number, number, number, string][] = [
+        [rand() * 400, rand() * 300, 320, 'rgba(40, 160, 90, 0.16)'],
+        [900 + rand() * 300, 450 + rand() * 250, 380, 'rgba(200, 40, 70, 0.14)'],
+        [500 + rand() * 300, 200 + rand() * 300, 260, 'rgba(90, 80, 200, 0.10)'],
+      ];
+      for (const [x, y, r, c] of nebulae) {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, c);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      }
+
+      for (let i = 0; i < 260; i++) {
+        const x = rand() * VIEW_W;
+        const y = rand() * VIEW_H;
+        const r = rand() < 0.92 ? rand() * 1.2 + 0.3 : rand() * 1.6 + 1.2;
+        ctx.globalAlpha = 0.4 + rand() * 0.6;
+        ctx.fillStyle = rand() < 0.15 ? '#ffe9a8' : '#ffffff';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+  });
+}
+
+/** Fill the current clip region with the planet's surface pattern. */
+function drawPattern(ctx: CanvasRenderingContext2D, theme: PlanetTheme, w: number, h: number, seed: number) {
+  const rand = mulberry32(seed);
+  ctx.fillStyle = theme.surfaceAccent;
+  ctx.strokeStyle = theme.surfaceAccent;
+  switch (theme.pattern) {
+    case 'stripes':
+      ctx.lineWidth = 18;
+      for (let x = -h; x < w + h; x += 56) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + h, h);
+        ctx.stroke();
+      }
+      break;
+    case 'dots':
+      for (let y = 0; y < h; y += 40) {
+        for (let x = (y / 40) % 2 === 0 ? 0 : 20; x < w; x += 40) {
+          ctx.beginPath();
+          ctx.arc(x, y, 5, 0, TAU);
+          ctx.fill();
+        }
+      }
+      break;
+    case 'speckle':
+      for (let i = 0; i < (w * h) / 900; i++) {
+        ctx.globalAlpha = 0.3 + rand() * 0.7;
+        ctx.beginPath();
+        ctx.arc(rand() * w, rand() * h, 1 + rand() * 3.5, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      break;
+    case 'bricks':
+      ctx.lineWidth = 2;
+      for (let y = 0, row = 0; y < h; y += 26, row++) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+        for (let x = row % 2 ? 0 : 36; x < w; x += 72) {
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, y + 26);
+          ctx.stroke();
+        }
+      }
+      break;
+    case 'bands':
+      for (let y = 0; y < h; y += 70) {
+        ctx.globalAlpha = 0.5 + rand() * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= w; x += 40) ctx.lineTo(x, y + Math.sin(x / 90 + y) * 8);
+        ctx.lineTo(w, y + 26);
+        for (let x = w; x >= 0; x -= 40) ctx.lineTo(x, y + 26 + Math.sin(x / 70 + y) * 8);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      break;
+    case 'grid':
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 10;
+      for (let x = 0; x < w; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y < h; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      break;
+  }
+}
+
+function drawWall(
+  ctx: CanvasRenderingContext2D,
+  pts: Point[],
+  closed: boolean,
+  fill: boolean,
+  style: WallStyle,
+  theme: PlanetTheme,
+) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = closed ? 'butt' : 'round';
+  tracePolygon(ctx, pts, closed);
+  switch (style) {
+    case 'candy':
+      if (fill) {
+        ctx.fillStyle = theme.wallA;
+        ctx.fill();
+      }
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = theme.wallA;
+      ctx.stroke();
+      ctx.setLineDash([12, 12]);
+      ctx.strokeStyle = theme.wallB;
+      ctx.stroke();
+      break;
+    case 'ribbon':
+      if (fill) {
+        ctx.fillStyle = '#e8b730';
+        ctx.fill();
+      }
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = '#b8860b';
+      ctx.stroke();
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#ffd34d';
+      ctx.stroke();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#fff4c2';
+      ctx.stroke();
+      break;
+    case 'glass':
+      ctx.lineWidth = 12;
+      ctx.strokeStyle = 'rgba(190, 225, 255, 0.55)';
+      ctx.stroke();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.stroke();
+      break;
+    case 'gingerbread':
+      // Light cookie with a dark outline and white icing, so it reads on any surface.
+      ctx.lineWidth = 20;
+      ctx.strokeStyle = '#4a2710';
+      ctx.stroke();
+      if (fill) {
+        ctx.fillStyle = '#e0a463';
+        ctx.fill();
+      }
+      ctx.lineWidth = 15;
+      ctx.strokeStyle = '#e0a463';
+      ctx.stroke();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ffffff';
+      ctx.setLineDash([7, 5]);
+      ctx.stroke();
+      break;
+  }
+  ctx.restore();
+}
+
+function drawZone(ctx: CanvasRenderingContext2D, z: ZoneDef, seed: number) {
+  const rand = mulberry32(seed);
+  const b = bounds(z.poly, 0);
+  ctx.save();
+  tracePolygon(ctx, z.poly);
+  ctx.clip();
+  switch (z.kind) {
+    case 'ice': {
+      ctx.fillStyle = 'rgba(190, 235, 255, 0.8)';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < (b.w * b.h) / 2500; i++) {
+        const x = b.x + rand() * b.w;
+        const y = b.y + rand() * b.h;
+        const s = 3 + rand() * 4;
+        ctx.beginPath();
+        ctx.moveTo(x - s, y);
+        ctx.lineTo(x + s, y);
+        ctx.moveTo(x, y - s);
+        ctx.lineTo(x, y + s);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'snow': {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = 'rgba(150, 175, 210, 0.45)';
+      for (let i = 0; i < (b.w * b.h) / 300; i++) {
+        ctx.beginPath();
+        ctx.arc(b.x + rand() * b.w, b.y + rand() * b.h, 1 + rand() * 2.5, 0, TAU);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'tape': {
+      ctx.fillStyle = 'rgba(214, 190, 140, 0.85)';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 6;
+      for (let x = b.x - b.h; x < b.x + b.w; x += 22) {
+        ctx.beginPath();
+        ctx.moveTo(x, b.y);
+        ctx.lineTo(x + b.h, b.y + b.h);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'conveyor': {
+      ctx.fillStyle = '#3a3f4a';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      const f = z.force ?? [0, 0];
+      const ang = Math.atan2(f[1], f[0]);
+      ctx.strokeStyle = '#ffd34d';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h / 2;
+      const span = Math.max(b.w, b.h);
+      ctx.translate(cx, cy);
+      ctx.rotate(ang);
+      for (let s = -span; s < span; s += 36) {
+        for (let t = -span; t < span; t += 60) {
+          ctx.beginPath();
+          ctx.moveTo(s - 8, t - 12);
+          ctx.lineTo(s + 4, t);
+          ctx.lineTo(s - 8, t + 12);
+          ctx.stroke();
+        }
+      }
+      break;
+    }
+    case 'wind': {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      const f = z.force ?? [1, 0];
+      const ang = Math.atan2(f[1], f[0]);
+      const ux = Math.cos(ang);
+      const uy = Math.sin(ang);
+      ctx.lineCap = 'round';
+      // Wispy streaks
+      ctx.strokeStyle = 'rgba(255, 245, 230, 0.45)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < (b.w * b.h) / 3000; i++) {
+        const x = b.x + rand() * b.w;
+        const y = b.y + rand() * b.h;
+        const len = 24 + rand() * 36;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + ux * len * 0.5 - uy * 5, y + uy * len * 0.5 + ux * 5, x + ux * len, y + uy * len);
+        ctx.stroke();
+      }
+      // Arrowheads in a loose grid show the direction at a glance
+      ctx.strokeStyle = 'rgba(255, 245, 230, 0.7)';
+      ctx.lineWidth = 3;
+      for (let y = b.y + 40; y < b.y + b.h; y += 80) {
+        for (let x = b.x + 60 + ((y / 80) % 2) * 60; x < b.x + b.w; x += 160) {
+          ctx.beginPath();
+          ctx.moveTo(x - ux * 8 - uy * 8, y - uy * 8 + ux * 8);
+          ctx.lineTo(x + ux * 4, y + uy * 4);
+          ctx.lineTo(x - ux * 8 + uy * 8, y - uy * 8 - ux * 8);
+          ctx.stroke();
+        }
+      }
+      break;
+    }
+  }
+  ctx.restore();
+  // Soft edge
+  ctx.save();
+  tracePolygon(ctx, z.poly);
+  ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawChimney(ctx: CanvasRenderingContext2D, x: number, y: number, color: string) {
+  const s = 40;
+  ctx.save();
+  ctx.translate(x, y);
+  // Bricks
+  ctx.fillStyle = '#9c3b2e';
+  ctx.fillRect(-s / 2, -s / 2, s, s);
+  ctx.strokeStyle = '#6e241b';
+  ctx.lineWidth = 1.5;
+  for (let row = 0; row < 4; row++) {
+    const yy = -s / 2 + row * (s / 4);
+    ctx.beginPath();
+    ctx.moveTo(-s / 2, yy);
+    ctx.lineTo(s / 2, yy);
+    ctx.stroke();
+    for (let xx = -s / 2 + (row % 2 ? 0 : 10); xx < s / 2; xx += 20) {
+      ctx.beginPath();
+      ctx.moveTo(xx, yy);
+      ctx.lineTo(xx, yy + s / 4);
+      ctx.stroke();
+    }
+  }
+  // Snow cap
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(-s / 2 - 3, -s / 2 - 4, s + 6, 9, 4);
+  ctx.fill();
+  // Opening with a colored glow so pairs are readable
+  const g = ctx.createRadialGradient(0, 2, 2, 0, 2, 15);
+  g.addColorStop(0, '#000000');
+  g.addColorStop(0.7, '#120818');
+  g.addColorStop(1, color);
+  ctx.fillStyle = g;
+  ctx.fillRect(-13, -11, 26, 26);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-13, -11, 26, 26);
+  ctx.restore();
+}
+
+export function course(hole: HoleDef): ex.Canvas {
+  const { theme } = hole;
+  return new ex.Canvas({
+    width: VIEW_W,
+    height: VIEW_H,
+    cache: true,
+    draw: (ctx) => {
+      ctx.lineJoin = 'round';
+
+      if (hole.decor === 'snowglobe') {
+        // Wooden base under the globe
+        const cx = VIEW_W / 2;
+        ctx.fillStyle = '#5c3a21';
+        ctx.beginPath();
+        ctx.moveTo(cx - 250, 600);
+        ctx.lineTo(cx + 250, 600);
+        ctx.lineTo(cx + 300, 700);
+        ctx.lineTo(cx - 300, 700);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffd34d';
+        ctx.fillRect(cx - 270, 640, 540, 8);
+      }
+
+      for (const [gi, poly] of hole.ground.entries()) {
+        ctx.save();
+        ctx.shadowColor = theme.glow;
+        ctx.shadowBlur = 40;
+        tracePolygon(ctx, poly);
+        ctx.fillStyle = theme.surface;
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        tracePolygon(ctx, poly);
+        ctx.clip();
+        drawPattern(ctx, theme, VIEW_W, VIEW_H, hole.id * 100 + gi);
+        if (hole.enclose !== false) {
+          // Inner shadow along the walls for depth.
+          tracePolygon(ctx, poly);
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+          ctx.shadowBlur = 18;
+          ctx.lineWidth = 6;
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        if (hole.enclose === false) {
+          // Unwalled edge: a glowing rim warns that space is past it.
+          ctx.save();
+          tracePolygon(ctx, poly);
+          ctx.strokeStyle = theme.glow;
+          ctx.lineWidth = 5;
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      for (const [i, z] of (hole.zones ?? []).entries()) drawZone(ctx, z, hole.id * 7 + i);
+
+      if (hole.enclose !== false) {
+        for (const poly of hole.ground) drawWall(ctx, poly, true, false, hole.decor === 'snowglobe' ? 'glass' : 'candy', theme);
+      }
+      for (const w of hole.walls ?? []) {
+        if (w.breakable) continue; // breakable walls are their own actors
+        drawWall(ctx, w.points, !!(w.closed || w.fill), !!w.fill, w.style ?? 'candy', theme);
+      }
+
+      for (const [i, t] of (hole.teleporters ?? []).entries()) {
+        const color = CHIMNEY_COLORS[i % CHIMNEY_COLORS.length];
+        drawChimney(ctx, t.a[0], t.a[1], color);
+        drawChimney(ctx, t.b[0], t.b[1], color);
+      }
+    },
+  });
+}
+
+/** A graphic sized to a polygon's bounding box. Place the actor at `pos` with anchor (0,0). */
+export function polygonPiece(
+  pts: Point[],
+  pad: number,
+  draw: (ctx: CanvasRenderingContext2D, local: Point[]) => void,
+): { graphic: ex.Canvas; pos: ex.Vector } {
+  const b = bounds(pts, pad);
+  const local = pts.map(([x, y]) => [x - b.x, y - b.y] as Point);
+  return {
+    graphic: new ex.Canvas({ width: b.w, height: b.h, cache: true, draw: (ctx) => draw(ctx, local) }),
+    pos: ex.vec(b.x, b.y),
+  };
+}
+
+export function breakableWall(pts: Point[], closed: boolean, fill: boolean, theme: PlanetTheme) {
+  return polygonPiece(pts, 12, (ctx, local) => drawWall(ctx, local, closed, fill, 'gingerbread', theme));
+}
+
+export function bridge(pts: Point[]) {
+  return polygonPiece(pts, 8, (ctx, local) => {
+    const b = bounds(local, 0);
+    const g = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
+    g.addColorStop(0, 'rgba(107, 255, 176, 0.85)');
+    g.addColorStop(0.5, 'rgba(120, 220, 255, 0.85)');
+    g.addColorStop(1, 'rgba(180, 140, 255, 0.85)');
+    tracePolygon(ctx, local);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 3;
+    for (let x = -b.h; x < b.w + b.h; x += 18) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + b.h * 0.4, b.h);
+      ctx.stroke();
+    }
+    ctx.restore();
+    tracePolygon(ctx, local);
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Ball, cup, bumpers
+// ---------------------------------------------------------------------------
+
+/** The golf ball: a glass Christmas ornament. Cap points "up" in local space so it visibly tumbles as it rolls. */
+export function ornament(radius: number, color = '#d62839'): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 20);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      ctx.fillStyle = '#e8c35a';
+      ctx.fillRect(c - radius * 0.32, c - radius - 3, radius * 0.64, 5);
+      ctx.strokeStyle = '#e8c35a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(c, c - radius - 5, 2.5, 0, TAU);
+      ctx.stroke();
+
+      const g = ctx.createRadialGradient(c - radius * 0.35, c - radius * 0.35, radius * 0.1, c, c, radius);
+      g.addColorStop(0, '#ff8a95');
+      g.addColorStop(0.45, color);
+      g.addColorStop(1, '#5c0612');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c, c, radius, 0, TAU);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 215, 110, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(c, c, radius * 0.98, radius * 0.3, 0, 0, TAU);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.beginPath();
+      ctx.ellipse(c - radius * 0.38, c - radius * 0.42, radius * 0.22, radius * 0.13, -0.6, 0, TAU);
+      ctx.fill();
+    },
+  });
+}
+
+export function peppermint(radius: number): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 8);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      const wedges = 8;
+      for (let i = 0; i < wedges; i++) {
+        const a0 = (i / wedges) * TAU;
+        const a1 = ((i + 1) / wedges) * TAU;
+        ctx.fillStyle = i % 2 === 0 ? '#d62839' : '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(c, c);
+        ctx.quadraticCurveTo(
+          c + Math.cos(a0 + 0.5) * radius * 0.6,
+          c + Math.sin(a0 + 0.5) * radius * 0.6,
+          c + Math.cos(a0) * radius,
+          c + Math.sin(a0) * radius,
+        );
+        ctx.arc(c, c, radius, a0, a1);
+        ctx.quadraticCurveTo(c + Math.cos(a1 + 0.5) * radius * 0.6, c + Math.sin(a1 + 0.5) * radius * 0.6, c, c);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#a01020';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(c, c, radius - 1.5, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(c - radius * 0.35, c - radius * 0.4, radius * 0.35, radius * 0.16, -0.6, 0, TAU);
+      ctx.fill();
+    },
+  });
+}
+
+const GUMDROP_COLORS = ['#ff5c8a', '#4cd964', '#ffcc00', '#5ac8fa', '#af52de'];
+
+export function gumdrop(radius: number, seed: number): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 8);
+  const c = size / 2;
+  const color = GUMDROP_COLORS[seed % GUMDROP_COLORS.length];
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      const g = ctx.createRadialGradient(c - radius * 0.3, c - radius * 0.3, 1, c, c, radius);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.25, color);
+      g.addColorStop(1, color);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c, c, radius, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      const rand = mulberry32(seed + 3);
+      for (let i = 0; i < radius; i++) {
+        const a = rand() * TAU;
+        const r = rand() * radius * 0.85;
+        ctx.fillRect(c + Math.cos(a) * r, c + Math.sin(a) * r, 1.6, 1.6);
+      }
+    },
+  });
+}
+
+/** Top-down cottage with a snowy roof (round collider, square-ish art). */
+export function house(radius: number, seed: number): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 8);
+  const c = size / 2;
+  const roof = ['#c0392b', '#2e86c1', '#27ae60'][seed % 3];
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      const s = radius * 1.45;
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(c - s / 2 + 3, c - s / 2 + 4, s, s);
+      ctx.fillStyle = roof;
+      ctx.fillRect(c - s / 2, c - s / 2, s, s);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(c - s / 2, c - s / 2, s, s * 0.42);
+      ctx.fillRect(c - s / 2, c + s * 0.08, s, s * 0.42);
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(c - s / 2, c);
+      ctx.lineTo(c + s / 2, c);
+      ctx.stroke();
+      ctx.fillStyle = '#9c3b2e';
+      ctx.fillRect(c + s * 0.15, c - s * 0.38, 8, 8);
+    },
+  });
+}
+
+/** The cup: a little swirling wormhole. */
+export function cup(radius: number): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 16);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      const g = ctx.createRadialGradient(c, c, 0, c, c, radius + 6);
+      g.addColorStop(0, '#000000');
+      g.addColorStop(0.6, '#1a0b3a');
+      g.addColorStop(0.85, '#6a3cc8');
+      g.addColorStop(1, 'rgba(120, 80, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c, c, radius + 6, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(200, 180, 255, 0.7)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(c, c, radius * (0.35 + i * 0.22), i, i + Math.PI * 1.2);
+        ctx.stroke();
+      }
+    },
+  });
+}
+
+/** Flag on a pole with a star on top. Anchor at bottom of the pole. */
+export function flag(): ex.Canvas {
+  return new ex.Canvas({
+    width: 44,
+    height: 70,
+    cache: true,
+    draw: (ctx) => {
+      ctx.fillStyle = '#d9d9e6';
+      ctx.fillRect(8, 12, 3, 58);
+      ctx.fillStyle = '#1f9d55';
+      ctx.beginPath();
+      ctx.moveTo(11, 14);
+      ctx.lineTo(42, 22);
+      ctx.lineTo(11, 32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffd34d';
+      star(ctx, 9.5, 9, 8, 3.5);
+      ctx.fill();
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Wells and moving obstacles
+// ---------------------------------------------------------------------------
+
+function influenceRings(ctx: CanvasRenderingContext2D, c: number, radius: number, color: string, push = false) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 8]);
+  for (let i = 1; i <= 3; i++) {
+    ctx.globalAlpha = push ? 0.15 + i * 0.12 : 0.55 - i * 0.12;
+    ctx.beginPath();
+    ctx.arc(c, c, (radius * i) / 3, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function well(art: 'teaser' | 'mound' | 'blackhole', radius: number, core: number): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 10);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      if (art === 'mound') {
+        const g = ctx.createRadialGradient(c - radius * 0.2, c - radius * 0.25, 4, c, c, radius);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.6, 'rgba(225,238,255,0.9)');
+        g.addColorStop(1, 'rgba(180,205,235,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(c, c, radius, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(120,150,200,0.35)';
+        ctx.lineWidth = 1.5;
+        for (let i = 1; i <= 3; i++) {
+          ctx.beginPath();
+          ctx.arc(c, c, (radius * i) / 3.4, 0, TAU);
+          ctx.stroke();
+        }
+        return;
+      }
+      if (art === 'teaser') {
+        influenceRings(ctx, c, radius, '#b48cff');
+        const g = ctx.createRadialGradient(c, c, 0, c, c, 22);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.3, '#b48cff');
+        g.addColorStop(1, 'rgba(120,80,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(c, c, 22, 0, TAU);
+        ctx.fill();
+        return;
+      }
+      // Black hole: influence rings, a spiral accretion disk, and a pitch-black core.
+      influenceRings(ctx, c, radius, '#ff9a3d');
+      const disk = core * 3.2;
+      const g = ctx.createRadialGradient(c, c, core * 0.8, c, c, disk);
+      g.addColorStop(0, 'rgba(255, 220, 140, 1)');
+      g.addColorStop(0.35, 'rgba(255, 120, 60, 0.8)');
+      g.addColorStop(0.7, 'rgba(160, 60, 200, 0.45)');
+      g.addColorStop(1, 'rgba(60, 20, 120, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c, c, disk, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 240, 200, 0.6)';
+      ctx.lineWidth = 2;
+      for (let arm = 0; arm < 3; arm++) {
+        ctx.beginPath();
+        for (let t = 0; t < 1; t += 0.02) {
+          const a = arm * (TAU / 3) + t * 4;
+          const r = core + t * (disk - core);
+          ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.arc(c, c, core, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 200, 120, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    },
+  });
+}
+
+export function toyDrum(radius: number): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 8);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      ctx.fillStyle = '#c0392b';
+      ctx.beginPath();
+      ctx.arc(c, c, radius, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#ffd34d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i <= 16; i++) {
+        const a = (i / 16) * TAU;
+        const r = i % 2 === 0 ? radius - 1 : radius - 6;
+        ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#f7ecd8';
+      ctx.beginPath();
+      ctx.arc(c, c, radius - 8, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#1f3a93';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(c, c, radius - 8, 0, TAU);
+      ctx.stroke();
+      // Drumsticks
+      ctx.strokeStyle = '#8b5a2b';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(c - 6, c - 6);
+      ctx.lineTo(c + 8, c + 4);
+      ctx.moveTo(c + 6, c - 6);
+      ctx.lineTo(c - 8, c + 4);
+      ctx.stroke();
+    },
+  });
+}
+
+export function coal(radius: number, seed: number): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 12);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      const rand = mulberry32(seed);
+      ctx.save();
+      ctx.shadowColor = 'rgba(255, 110, 40, 0.8)';
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = '#26222b';
+      ctx.beginPath();
+      for (let i = 0; i < 11; i++) {
+        const a = (i / 11) * TAU;
+        const r = radius * (0.88 + rand() * 0.2);
+        ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = '#ff7a2e';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 3; i++) {
+        let x = c + (rand() - 0.5) * radius;
+        let y = c + (rand() - 0.5) * radius;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let k = 0; k < 3; k++) {
+          x += (rand() - 0.5) * radius * 0.6;
+          y += (rand() - 0.5) * radius * 0.6;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.beginPath();
+      ctx.arc(c - radius * 0.3, c - radius * 0.35, radius * 0.3, 0, TAU);
+      ctx.fill();
+    },
+  });
+}
+
+/** Snowball moon, optionally with its gravity rings drawn around it. */
+export function moon(radius: number, wellRadius = 0): ex.Canvas {
+  const outer = Math.max(radius, wellRadius);
+  const size = Math.ceil(outer * 2 + 10);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      if (wellRadius > 0) influenceRings(ctx, c, wellRadius, '#9ad1ff');
+      const g = ctx.createRadialGradient(c - radius * 0.35, c - radius * 0.35, 2, c, c, radius);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.7, '#cfdcec');
+      g.addColorStop(1, '#8a9bb5');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c, c, radius, 0, TAU);
+      ctx.fill();
+      const rand = mulberry32(radius);
+      ctx.fillStyle = 'rgba(110, 130, 160, 0.35)';
+      for (let i = 0; i < 6; i++) {
+        const a = rand() * TAU;
+        const r = rand() * radius * 0.65;
+        ctx.beginPath();
+        ctx.arc(c + Math.cos(a) * r, c + Math.sin(a) * r, 3 + rand() * radius * 0.18, 0, TAU);
+        ctx.fill();
+      }
+    },
+  });
+}
+
+/** Santa's sleigh, pointing along +x. Sized for a capsule collider. */
+export function sleigh(halfLength: number, radius: number): ex.Canvas {
+  const w = Math.ceil((halfLength + radius) * 2 + 8);
+  const h = Math.ceil(radius * 2 + 12);
+  const cx = w / 2;
+  const cy = h / 2;
+  return new ex.Canvas({
+    width: w,
+    height: h,
+    cache: true,
+    draw: (ctx) => {
+      const L = halfLength + radius;
+      // Runners
+      ctx.strokeStyle = '#ffd34d';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx - L + 4, cy + side * (radius + 2));
+        ctx.lineTo(cx + L - 8, cy + side * (radius + 2));
+        ctx.quadraticCurveTo(cx + L + 2, cy + side * (radius + 2), cx + L - 2, cy + side * (radius - 6));
+        ctx.stroke();
+      }
+      // Body
+      ctx.fillStyle = '#c0392b';
+      ctx.beginPath();
+      ctx.roundRect(cx - L + 2, cy - radius, L * 2 - 10, radius * 2, radius * 0.8);
+      ctx.fill();
+      ctx.strokeStyle = '#ffd34d';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Gift sack and Santa's hat
+      ctx.fillStyle = '#1f9d55';
+      ctx.beginPath();
+      ctx.arc(cx - L * 0.45, cy, radius * 0.7, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#e74c3c';
+      ctx.beginPath();
+      ctx.arc(cx + L * 0.25, cy, radius * 0.55, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx + L * 0.25, cy, radius * 0.22, 0, TAU);
+      ctx.fill();
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Characters and UI
+// ---------------------------------------------------------------------------
+
+/** Top-down elf facing +x, putter held out in front. Canvas is 72x72, centered. */
+export function elf(): ex.Canvas {
+  return new ex.Canvas({
+    width: 72,
+    height: 72,
+    cache: true,
+    draw: (ctx) => {
+      const c = 36;
+      ctx.lineCap = 'round';
+      // Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.beginPath();
+      ctx.ellipse(c + 2, c + 3, 13, 17, 0, 0, TAU);
+      ctx.fill();
+      // Putter
+      ctx.strokeStyle = '#c9ccd6';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(c + 9, c);
+      ctx.lineTo(c + 22, c);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd34d';
+      ctx.fillRect(c + 20, c - 6, 5, 12);
+      // Arms
+      ctx.strokeStyle = '#1e7d43';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(c, c - 11);
+      ctx.lineTo(c + 9, c - 1);
+      ctx.moveTo(c, c + 11);
+      ctx.lineTo(c + 9, c + 1);
+      ctx.stroke();
+      // Shoulders / tunic
+      ctx.fillStyle = '#1f9d55';
+      ctx.beginPath();
+      ctx.ellipse(c, c, 9, 14, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#c0392b';
+      ctx.fillRect(c - 9, c - 2, 18, 4);
+      // Ears
+      ctx.fillStyle = '#f2c9a0';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(c + 1, c + s * 6);
+        ctx.lineTo(c - 3, c + s * 13);
+        ctx.lineTo(c + 4, c + s * 7);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Head with hat flopping backwards
+      ctx.fillStyle = '#f2c9a0';
+      ctx.beginPath();
+      ctx.arc(c + 1, c, 7, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#d62839';
+      ctx.beginPath();
+      ctx.moveTo(c + 5, c - 7);
+      ctx.lineTo(c - 18, c + 3);
+      ctx.lineTo(c + 5, c + 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(c + 2, c - 7, 4, 14);
+      ctx.beginPath();
+      ctx.arc(c - 18, c + 3, 3.5, 0, TAU);
+      ctx.fill();
+    },
+  });
+}
+
+/** Aim guide, redrawn each frame while dragging. Centered on the ball. */
+export function aimGuide(state: { dir: ex.Vector; power: number }): ex.Canvas {
+  const size = 560;
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: false,
+    draw: (ctx) => {
+      if (state.power <= 0) return;
+      const len = 40 + state.power * 200;
+      const hue = 120 - state.power * 120; // green -> red as power rises
+      const color = `hsl(${hue}, 90%, 60%)`;
+      const dots = 12;
+      for (let i = 1; i <= dots; i++) {
+        const t = i / dots;
+        ctx.globalAlpha = 1 - t * 0.6;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(c + state.dir.x * len * t, c + state.dir.y * len * t, 2 + (1 - t) * 3, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      const tip = { x: c + state.dir.x * (len + 12), y: c + state.dir.y * (len + 12) };
+      const ang = Math.atan2(state.dir.y, state.dir.x);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(tip.x, tip.y);
+      ctx.lineTo(tip.x - Math.cos(ang - 0.5) * 14, tip.y - Math.sin(ang - 0.5) * 14);
+      ctx.lineTo(tip.x - Math.cos(ang + 0.5) * 14, tip.y - Math.sin(ang + 0.5) * 14);
+      ctx.closePath();
+      ctx.fill();
+    },
+  });
+}
+
+/** Rounded translucent panel for HUD / overlays. */
+export function panel(w: number, h: number, alpha = 0.72): ex.Canvas {
+  return new ex.Canvas({
+    width: w,
+    height: h,
+    cache: true,
+    draw: (ctx) => {
+      ctx.fillStyle = `rgba(10, 12, 35, ${alpha})`;
+      ctx.strokeStyle = 'rgba(255, 215, 110, 0.6)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(1, 1, w - 2, h - 2, 14);
+      ctx.fill();
+      ctx.stroke();
+    },
+  });
+}
+
+export const UI_FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+export function button(label: string, w: number, h: number, hover: boolean, primary: boolean): ex.Canvas {
+  return new ex.Canvas({
+    width: w,
+    height: h,
+    cache: true,
+    draw: (ctx) => {
+      ctx.beginPath();
+      ctx.roundRect(1, 1, w - 2, h - 2, h / 2);
+      ctx.fillStyle = primary ? (hover ? '#ffe28a' : '#ffd34d') : hover ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.1)';
+      ctx.fill();
+      ctx.strokeStyle = primary ? '#b8860b' : 'rgba(255, 215, 110, 0.6)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = primary ? '#2a1a05' : '#ffffff';
+      ctx.font = `bold ${Math.round(h * 0.4)}px ${UI_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, w / 2, h / 2 + 1);
+    },
+  });
+}
+
+export type OrnamentState = 'locked' | 'open' | 'done';
+
+/** A planet drawn as a tree ornament for the constellation map. */
+export function planetOrnament(theme: PlanetTheme, r: number, state: OrnamentState, seed: number): ex.Canvas {
+  const pad = theme.ringed ? r * 0.7 : 16;
+  const w = Math.ceil(r * 2 + pad * 2);
+  const h = Math.ceil(r * 2 + 40);
+  const cx = w / 2;
+  const cy = h / 2 + 6;
+  return new ex.Canvas({
+    width: w,
+    height: h,
+    cache: true,
+    draw: (ctx) => {
+      if (state === 'done') {
+        const glow = ctx.createRadialGradient(cx, cy, r * 0.8, cx, cy, r + 14);
+        glow.addColorStop(0, 'rgba(255, 220, 120, 0.7)');
+        glow.addColorStop(1, 'rgba(255, 220, 120, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 14, 0, TAU);
+        ctx.fill();
+      }
+      // Hook and cap
+      ctx.strokeStyle = '#e8c35a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy - r - 9, 3.5, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = '#e8c35a';
+      ctx.fillRect(cx - r * 0.3, cy - r - 6, r * 0.6, 7);
+
+      const ring = (front: boolean) => {
+        if (!theme.ringed) return;
+        ctx.save();
+        ctx.strokeStyle = theme.wallB;
+        ctx.globalAlpha = 0.85;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, r * 1.6, r * 0.42, -0.35, front ? 0 : Math.PI, front ? Math.PI : TAU);
+        ctx.stroke();
+        ctx.restore();
+      };
+      ring(false);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, TAU);
+      ctx.clip();
+      ctx.fillStyle = theme.surface;
+      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.translate(cx - r, cy - r);
+      ctx.scale(0.45, 0.45);
+      drawPattern(ctx, theme, (r * 2) / 0.45, (r * 2) / 0.45, seed);
+      ctx.restore();
+      const shade = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.4, r * 0.1, cx, cy, r);
+      shade.addColorStop(0, 'rgba(255,255,255,0.45)');
+      shade.addColorStop(0.5, 'rgba(255,255,255,0)');
+      shade.addColorStop(1, 'rgba(0,0,0,0.5)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+
+      ctx.strokeStyle = theme.wallA;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, TAU);
+      ctx.stroke();
+      ring(true);
+
+      if (state === 'locked') {
+        ctx.fillStyle = 'rgba(5, 6, 15, 0.65)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 1, 0, TAU);
+        ctx.fill();
+      }
+    },
+  });
+}
+
+/** The constellation: tree outline, trunk and the garland path between ornaments. */
+export function constellation(
+  nodes: ex.Vector[],
+  completed: number,
+  starPos: ex.Vector,
+  treeBase: { left: ex.Vector; right: ex.Vector },
+): ex.Canvas {
+  return new ex.Canvas({
+    width: VIEW_W,
+    height: VIEW_H,
+    cache: true,
+    draw: (ctx) => {
+      ctx.lineCap = 'round';
+      // Tree outline as faint constellation lines with star dots at the vertices.
+      const outline = [starPos, treeBase.right, treeBase.left];
+      ctx.strokeStyle = 'rgba(150, 220, 170, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([2, 7]);
+      ctx.beginPath();
+      outline.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.stroke();
+      // Trunk
+      const midX = (treeBase.left.x + treeBase.right.x) / 2;
+      const baseY = treeBase.left.y;
+      ctx.strokeStyle = 'rgba(220, 170, 120, 0.4)';
+      ctx.strokeRect(midX - 36, baseY, 72, 56);
+      ctx.setLineDash([]);
+      for (const p of [...outline, { x: midX - 36, y: baseY + 56 }, { x: midX + 36, y: baseY + 56 }]) {
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.2, 0, TAU);
+        ctx.fill();
+      }
+
+      // Garland: connects the ornaments in play order. Lit up to the latest completed hole.
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const a = nodes[i];
+        const b = nodes[i + 1];
+        const lit = i < completed - 1 || (i === completed - 1 && completed > 0);
+        ctx.strokeStyle = lit ? 'rgba(255, 215, 110, 0.85)' : 'rgba(255, 255, 255, 0.18)';
+        ctx.lineWidth = lit ? 2.5 : 1.5;
+        ctx.setLineDash(lit ? [] : [3, 6]);
+        ctx.beginPath();
+        // A slight droop like a real garland.
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2 + (Math.abs(a.y - b.y) < 5 ? 18 : 0);
+        ctx.moveTo(a.x, a.y);
+        ctx.quadraticCurveTo(mx, my, b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    },
+  });
+}
+
+export function treeStar(lit: boolean): ex.Canvas {
+  return new ex.Canvas({
+    width: 110,
+    height: 110,
+    cache: true,
+    draw: (ctx) => {
+      const c = 55;
+      if (lit) {
+        const g = ctx.createRadialGradient(c, c, 4, c, c, 55);
+        g.addColorStop(0, 'rgba(255, 230, 140, 0.9)');
+        g.addColorStop(1, 'rgba(255, 230, 140, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 110, 110);
+      }
+      star(ctx, c, c, 30, 13);
+      ctx.fillStyle = lit ? '#ffd34d' : 'rgba(255, 211, 77, 0.18)';
+      ctx.fill();
+      ctx.strokeStyle = lit ? '#fff4c2' : 'rgba(255, 211, 77, 0.6)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    },
+  });
+}

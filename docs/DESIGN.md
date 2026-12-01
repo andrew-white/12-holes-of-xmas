@@ -1,0 +1,70 @@
+# The Twelve Holes of Christmas — Design
+
+Holiday game jam entry (3 weeks, Dec 2026). Requirements: built with **ExcaliburJS**, **Christmas** themed, **outer space** themed.
+
+## Pitch
+
+Space mini golf. You play as an elf putting a glass ornament across twelve tiny planets. The level select is a
+Christmas-tree constellation: each ornament on the tree is a planet/hole. Sink a hole and its ornament lights up;
+light all twelve and the star on top shines.
+
+## Design rules
+
+- **Mechanic first, Christmas skin second.** Every planet introduces (or remixes) one physics idea, and the
+  Christmas theme lives in how it looks.
+- **Roughly one new idea per hole**, building toward a finale that mixes several.
+- **Holes sharing a mechanic are never back to back.**
+- Holes are pure data (`src/holes/holeNN-*.ts`). One generic `HoleScene` builds any of them.
+
+## Hole lineup (first pass)
+
+| # | Planet | Mechanic | Par |
+|---|---|---|---|
+| 1 | Candy Cane Moon | Walls and bumpers (tutorial) | 3 |
+| 2 | Frostbite Outpost (ice planet) | Low friction; snowdrift zones that brake | 3 |
+| 3 | Wrapping Paper World | Bouncy ribbon walls, sticky tape zones, *teaser gravity well* | 3 |
+| 4 | Gingerbread Planet | Breakable walls | 3 |
+| 5 | Toy Workshop | Conveyor belts, marching toy drums (moving obstacles) | 3 |
+| 6 | Snow Globe | Slopes: a snow mound that pushes the ball away | 3 |
+| 7 | Cocoa Giant (gas giant) | Wind bands | 4 |
+| 8 | Chimney Network | Teleporting chimneys between rooftop islands | 4 |
+| 9 | Coal Asteroid Belt | **Open space**: no walls, ornament shatters if it falls off; drifting coal | 3 |
+| 10 | Twin Moons | Gravity wells around orbiting moons | 3 |
+| 11 | Aurora Planet | **Open space** again: light bridges that switch on and off | 3 |
+| 12 | The Black Hole | Finale: black-hole gravity, Santa's sleigh orbiting, chimney shortcut | 4 |
+
+★ Tree-topper star lights up after all twelve. Candidate for a bonus 13th hole if time allows.
+
+## Core rules
+
+- Drag back anywhere and release to putt. Esc cancels an aim.
+- Falling into space (or the black hole's core) shatters the ornament: **+1 stroke**, replay from the last resting spot.
+- The cup is a tiny wormhole with a slight pull; fast balls lip out.
+- Best score per hole is saved locally. Holes unlock in order; finished holes can be replayed.
+
+## Systems (code map)
+
+| System | Where |
+|---|---|
+| Hole data model | `src/holes/types.ts` |
+| Physics (ball vs walls, circles, capsules, forces) | `src/physics.ts`, `src/course/world.ts` |
+| Procedural art | `src/art/draw.ts` |
+| Hole gameplay, HUD, elf | `src/scenes/HoleScene.ts` |
+| Constellation map | `src/scenes/MapScene.ts` |
+| Save data | `src/progress.ts` |
+| Sound effects (synthesized) | `src/audio/sfx.ts` |
+
+## Tuning tools
+
+- `tools/balance-check.js`: paste into the browser console on the dev server to see, per hole, the fewest strokes a solver finds, the hole-in-one rate, the fall-off rate and the longest roll.
+- Putt power (`puttSpeed`), friction, cup and stopping rules live at the top of `src/course/world.ts`; drag distance for full power (`MAX_DRAG`) is in `src/scenes/HoleScene.ts`.
+
+## Dev shortcuts (dev server only)
+
+- `window.game` is the Excalibur engine.
+- Map: **U** unlocks every hole.
+- Hole: **N** skips to the next hole.
+
+## Open questions / later
+
+- Elf golfer art pass, music, hole names from the naming session, mobile/touch tuning, a 13th star hole.

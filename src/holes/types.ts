@@ -1,0 +1,126 @@
+/**
+ * A hole is pure data. One generic HoleScene reads it and builds the course,
+ * so new planets are mostly new HoleDef objects.
+ *
+ * All coordinates are world pixels on a 1280x720 play field. Keep the
+ * top-left corner (x < 330, y < 100) clear; the HUD lives there.
+ */
+export type Point = [number, number];
+
+export type SurfacePattern = 'stripes' | 'dots' | 'speckle' | 'bricks' | 'bands' | 'grid';
+
+export interface PlanetTheme {
+  /** Main fairway fill. */
+  surface: string;
+  /** Secondary color for the surface pattern. */
+  surfaceAccent: string;
+  pattern: SurfacePattern;
+  /** Wall colors, drawn as alternating dashes (candy-cane style). */
+  wallA: string;
+  wallB: string;
+  /** Glow around the course so it reads against space. */
+  glow: string;
+  /** Planet ornament on the map gets a ring (Saturn style). */
+  ringed?: boolean;
+}
+
+export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread';
+
+export interface WallDef {
+  points: Point[];
+  /** Join last point back to first. Default false (open polyline). */
+  closed?: boolean;
+  /** Draw as a solid filled block (implies closed). */
+  fill?: boolean;
+  style?: WallStyle;
+  /** Bounciness. Default 0.78; ribbon walls default to 1.1. */
+  restitution?: number;
+  /** If set, the wall breaks after this many solid hits. */
+  breakable?: number;
+}
+
+export interface Bumper {
+  pos: Point;
+  radius: number;
+  /** >1 adds energy. Default 1.15. */
+  restitution?: number;
+  art?: 'peppermint' | 'gumdrop' | 'house';
+}
+
+export type ZoneKind = 'ice' | 'snow' | 'tape' | 'conveyor' | 'wind';
+
+/** A patch of surface that changes friction and/or pushes the ball. */
+export interface ZoneDef {
+  poly: Point[];
+  kind: ZoneKind;
+  /** Friction multiplier. Defaults: ice 0.25, snow 2.6, tape 4.5, others 1. */
+  friction?: number;
+  /** Constant push in px/s². Keep it below ~140 if the ball should be able to rest here. */
+  force?: Point;
+}
+
+export interface WellDef {
+  pos: Point;
+  /** Range of influence. */
+  radius: number;
+  /** Pull in px/s² (negative pushes away, i.e. a hill). */
+  strength: number;
+  /** Inside this radius the ornament is lost (black hole event horizon). */
+  core?: number;
+  art: 'teaser' | 'mound' | 'blackhole';
+}
+
+export type MoverMotion =
+  | { kind: 'orbit'; center: Point; radius: number; period: number; phase?: number }
+  | { kind: 'line'; from: Point; to: Point; period: number; phase?: number }
+  | { kind: 'spin'; center: Point; period: number; phase?: number };
+
+export interface MoverDef {
+  shape: { kind: 'circle'; radius: number } | { kind: 'capsule'; halfLength: number; radius: number };
+  motion: MoverMotion;
+  art: 'drum' | 'coal' | 'moon' | 'sleigh';
+  restitution?: number;
+  /** A gravity well that travels with the mover. */
+  well?: { radius: number; strength: number };
+}
+
+/** Two linked chimneys. Roll into one, pop out of the other with the same velocity. */
+export interface TeleporterDef {
+  a: Point;
+  b: Point;
+}
+
+/** Ground that blinks on and off on a timer. */
+export interface BridgeDef {
+  poly: Point[];
+  period: number;
+  /** Fraction of each period the bridge is solid. */
+  on: number;
+  phase?: number;
+}
+
+export interface HoleDef {
+  id: number;
+  name: string;
+  /** One-line flavor or hint shown at the bottom of the screen. */
+  tagline: string;
+  par: number;
+  theme: PlanetTheme;
+  tee: Point;
+  cup: Point;
+  /** Polygons the ball can roll on. Leaving all ground = lost in space. */
+  ground: Point[][];
+  /** Wrap every ground polygon in a wall. Default true. */
+  enclose?: boolean;
+  walls?: WallDef[];
+  bumpers?: Bumper[];
+  zones?: ZoneDef[];
+  wells?: WellDef[];
+  movers?: MoverDef[];
+  teleporters?: TeleporterDef[];
+  bridges?: BridgeDef[];
+  /** Whole-hole friction multiplier. Default 1. */
+  friction?: number;
+  /** Extra scenery drawn under the course. */
+  decor?: 'snowglobe';
+}

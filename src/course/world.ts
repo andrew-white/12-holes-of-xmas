@@ -1,0 +1,395 @@
+import { Vector, vec } from 'excalibur';
+import type { HoleDef, MoverDef, Point, WallDef, WallStyle, ZoneKind } from '../holes/types';
+import {
+  type Ball,
+  applyFriction,
+  collideCapsule,
+  collideCircle,
+  collideSegment,
+  pointInPolygon,
+} from '../physics';
+
+// ---- Tuning ---------------------------------------------------------------
+export const BALL_RADIUS = 11;
+export const CUP_RADIUS = 17;
+const ROLLING_RESISTANCE = 140; // px/s² constant deceleration
+const DRAG = 0.55; // 1/s proportional deceleration
+const STOP_SPEED = 5;
+const SLOW_SPEED = 30; // below this for SLOW_TIME, call it stopped (prevents endless creeping)
+const SLOW_TIME = 0.8;
+const LONG_ROLL = 6; // after this many seconds, extra drag ramps in so nothing orbits forever
+const MAX_ROLL = 10; // hard stop (e.g. a ball pinned to an orbiting moon)
+const CUP_PULL_RANGE = 24; // the cup is a tiny wormhole that tugs nearby ornaments
+const CUP_PULL = 900;
+const CUP_CAPTURE_SPEED = 430;
+const TELEPORT_RADIUS = 16;
+const BREAK_MIN_SPEED = 120;
+
+const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6 };
+const ZONE_FRICTION: Record<ZoneKind, number> = { ice: 0.25, snow: 2.6, tape: 4.5, conveyor: 1, wind: 1 };
+
+export const v = (p: Point) => vec(p[0], p[1]);
+
+// ---- Putt power ----------------------------------------------------------
+// Linear from a useful minimum, so even a short (green) drag rolls a real distance.
+// Rough roll distances on normal ground: 25% ≈ 300px, 50% ≈ 650px, 100% ≈ 1500px.
+const PUTT_MIN_SPEED = 120; // px/s
+const PUTT_MAX_SPEED = 1300; // px/s
+
+/** Ball launch speed for a drag power in [0, 1]. */
+export function puttSpeed(power: number): number {
+  return PUTT_MIN_SPEED + (PUTT_MAX_SPEED - PUTT_MIN_SPEED) * Math.max(0, Math.min(1, power));
+}
+
+export interface Pose {
+  pos: Vector;
+  angle: number;
+}
+
+export type WorldEvent =
+  | { type: 'wall'; speed: number; style: WallStyle }
+  | { type: 'bumper'; index: number; speed: number }
+  | { type: 'mover'; index: number; speed: number }
+  | { type: 'crack'; wall: number }
+  | { type: 'break'; wall: number }
+  | { type: 'teleport'; from: Vector; to: Vector }
+  | { type: 'lost'; reason: 'space' | 'blackhole' }
+  | { type: 'glitch' }
+  | { type: 'sink' }
+  | { type: 'stopped' };
+
+interface RuntimeWall {
+  def: WallDef;
+  style: WallStyle;
+  points: Vector[];
+  closed: boolean;
+  restitution: number;
+  hp: number;
+  broken: boolean;
+}
+
+interface RuntimeWell {
+  pos: Vector;
+  radius: number;
+  strength: number;
+  core: number;
+}
+
+export function moverPose(def: MoverDef, t: number): Pose {
+  const m = def.motion;
+  const phase = m.phase ?? 0;
+  const turn = Math.PI * 2 * (t / m.period + phase);
+  switch (m.kind) {
+    case 'orbit':
+      return {
+        pos: vec(m.center[0] + Math.cos(turn) * m.radius, m.center[1] + Math.sin(turn) * m.radius),
+        angle: turn + Math.PI / 2,
+      };
+    case 'line': {
+      const s = (1 - Math.cos(turn)) / 2;
+      return {
+        pos: vec(m.from[0] + (m.to[0] - m.from[0]) * s, m.from[1] + (m.to[1] - m.from[1]) * s),
+        angle: Math.atan2(m.to[1] - m.from[1], m.to[0] - m.from[0]),
+      };
+    }
+    case 'spin':
+      return { pos: v(m.center), angle: turn };
+  }
+}
+
+export function capsuleEnds(pose: Pose, halfLength: number): [Vector, Vector] {
+  const d = vec(Math.cos(pose.angle) * halfLength, Math.sin(pose.angle) * halfLength);
+  return [pose.pos.sub(d), pose.pos.add(d)];
+}
+
+/**
+ * The simulated course: geometry, moving parts, forces and rules.
+ * Knows nothing about rendering; the scene turns WorldEvents into visuals and sound.
+ */
+export class CourseWorld {
+  readonly hole: HoleDef;
+  time = 0;
+  readonly ground: Vector[][];
+  readonly walls: RuntimeWall[] = [];
+  readonly bumpers: { pos: Vector; radius: number; restitution: number }[];
+  readonly zones: { poly: Vector[]; friction: number; force: Vector }[];
+  readonly staticWells: RuntimeWell[];
+  readonly bridges: { poly: Vector[]; period: number; on: number; phase: number }[];
+  readonly teleporters: { a: Vector; b: Vector }[];
+  readonly cup: Vector;
+  poses: Pose[] = [];
+  private prevPoses: Pose[] = [];
+  private frameDt = 1 / 60;
+  private teleportLock: Vector | null = null;
+  private slowTime = 0;
+  private rollTime = 0;
+
+  constructor(hole: HoleDef) {
+    this.hole = hole;
+    this.cup = v(hole.cup);
+    this.ground = hole.ground.map((poly) => poly.map(v));
+
+    if (hole.enclose !== false) {
+      for (const poly of this.ground) {
+        this.walls.push(this.makeWall({ points: [], closed: true }, poly));
+      }
+    }
+    for (const w of hole.walls ?? []) this.walls.push(this.makeWall(w, w.points.map(v)));
+
+    this.bumpers = (hole.bumpers ?? []).map((b) => ({ pos: v(b.pos), radius: b.radius, restitution: b.restitution ?? 1.15 }));
+    this.zones = (hole.zones ?? []).map((z) => ({
+      poly: z.poly.map(v),
+      friction: z.friction ?? ZONE_FRICTION[z.kind],
+      force: z.force ? v(z.force) : Vector.Zero,
+    }));
+    this.staticWells = (hole.wells ?? []).map((w) => ({ pos: v(w.pos), radius: w.radius, strength: w.strength, core: w.core ?? 0 }));
+    this.bridges = (hole.bridges ?? []).map((b) => ({ poly: b.poly.map(v), period: b.period, on: b.on, phase: b.phase ?? 0 }));
+    this.teleporters = (hole.teleporters ?? []).map((t) => ({ a: v(t.a), b: v(t.b) }));
+
+    this.reset();
+  }
+
+  private makeWall(def: WallDef, points: Vector[]): RuntimeWall {
+    const style = def.style ?? (def.breakable ? 'gingerbread' : 'candy');
+    return {
+      def,
+      style,
+      points,
+      closed: !!(def.closed || def.fill),
+      restitution: def.restitution ?? WALL_RESTITUTION[style],
+      hp: def.breakable ?? Infinity,
+      broken: false,
+    };
+  }
+
+  /** Call when a putt starts. */
+  startRoll() {
+    this.slowTime = 0;
+    this.rollTime = 0;
+  }
+
+  reset() {
+    this.time = 0;
+    this.rollTime = 0;
+    this.teleportLock = null;
+    this.slowTime = 0;
+    for (const w of this.walls) {
+      w.broken = false;
+      w.hp = w.def.breakable ?? Infinity;
+    }
+    this.poses = (this.hole.movers ?? []).map((m) => moverPose(m, 0));
+    this.prevPoses = this.poses;
+  }
+
+  /** Advance the clock and move the moving parts. Call once per frame. */
+  advance(dt: number) {
+    this.time += dt;
+    this.frameDt = Math.max(dt, 1e-4);
+    this.prevPoses = this.poses;
+    this.poses = (this.hole.movers ?? []).map((m) => moverPose(m, this.time));
+  }
+
+  // ---- Queries -----------------------------------------------------------
+
+  bridgePhase(i: number): number {
+    const b = this.bridges[i];
+    return (((this.time / b.period + b.phase) % 1) + 1) % 1;
+  }
+
+  bridgeActive(i: number): boolean {
+    return this.bridgePhase(i) < this.bridges[i].on;
+  }
+
+  /** Seconds until an active bridge switches off (Infinity if inactive). */
+  bridgeTimeLeft(i: number): number {
+    const p = this.bridgePhase(i);
+    const b = this.bridges[i];
+    return p < b.on ? (b.on - p) * b.period : Infinity;
+  }
+
+  onGround(p: Vector): boolean {
+    if (this.ground.some((poly) => pointInPolygon(p, poly))) return true;
+    return this.bridges.some((b, i) => this.bridgeActive(i) && pointInPolygon(p, b.poly));
+  }
+
+  wells(): RuntimeWell[] {
+    const out = [...this.staticWells];
+    (this.hole.movers ?? []).forEach((m, i) => {
+      if (m.well) out.push({ pos: this.poses[i].pos, radius: m.well.radius, strength: m.well.strength, core: 0 });
+    });
+    return out;
+  }
+
+  /** Total acceleration and friction multiplier at a point. */
+  forceAt(p: Vector): { acc: Vector; friction: number } {
+    let acc = Vector.Zero;
+    let friction = this.hole.friction ?? 1;
+    for (const z of this.zones) {
+      if (pointInPolygon(p, z.poly)) {
+        friction *= z.friction;
+        acc = acc.add(z.force);
+      }
+    }
+    for (const w of this.wells()) {
+      const d = w.pos.sub(p);
+      const dist = d.magnitude;
+      if (dist < w.radius && dist > 1e-3) {
+        // Linear falloff to the edge, softened at the very center so balls can settle.
+        const mag = w.strength * (1 - dist / w.radius) * Math.min(1, dist / 24);
+        acc = acc.add(d.scale(mag / dist));
+      }
+    }
+    const toCup = this.cup.sub(p);
+    const cupDist = toCup.magnitude;
+    if (cupDist < CUP_RADIUS + CUP_PULL_RANGE && cupDist > 1e-3) {
+      acc = acc.add(toCup.scale((CUP_PULL * (1 - cupDist / (CUP_RADIUS + CUP_PULL_RANGE))) / cupDist));
+    }
+    return { acc, friction };
+  }
+
+  private moverSurfaceVel(i: number, p: Vector): Vector {
+    const now = this.poses[i];
+    const prev = this.prevPoses[i];
+    const local = p.sub(now.pos).rotate(-now.angle);
+    const prevWorld = local.rotate(prev.angle).add(prev.pos);
+    return p.sub(prevWorld).scale(1 / this.frameDt);
+  }
+
+  private collideMovers(ball: Ball, events: WorldEvent[]) {
+    (this.hole.movers ?? []).forEach((m, i) => {
+      const pose = this.poses[i];
+      const e = m.restitution ?? 0.9;
+      let hit = 0;
+      if (m.shape.kind === 'circle') {
+        hit = collideCircle(ball, pose.pos, m.shape.radius, e, this.moverSurfaceVel(i, ball.pos));
+      } else {
+        const [a, b] = capsuleEnds(pose, m.shape.halfLength);
+        hit = collideCapsule(ball, a, b, m.shape.radius, e, (p) => this.moverSurfaceVel(i, p));
+      }
+      if (hit > 0) events.push({ type: 'mover', index: i, speed: hit });
+    });
+  }
+
+  // ---- Simulation --------------------------------------------------------
+
+  /**
+   * While the ball sits still: moving parts can still shove it, and a bridge
+   * can vanish from under it.
+   */
+  stepResting(ball: Ball): WorldEvent[] {
+    const events: WorldEvent[] = [];
+    this.collideMovers(ball, events);
+    if (!this.onGround(ball.pos)) events.push({ type: 'lost', reason: 'space' });
+    return events;
+  }
+
+  step(ball: Ball, dt: number): WorldEvent[] {
+    const events: WorldEvent[] = [];
+    const { acc, friction } = this.forceAt(ball.pos);
+    ball.vel = ball.vel.add(acc.scale(dt));
+
+    const speed = ball.vel.magnitude;
+    // Sub-step so a fast ball can never skip through a thin wall.
+    const steps = Math.min(40, Math.max(1, Math.ceil((speed * dt) / (BALL_RADIUS * 0.4))));
+    const h = dt / steps;
+    let wallHit = 0;
+    let wallStyle: WallStyle = 'candy';
+    const bumperHits = new Map<number, number>();
+    const wallHits = new Map<number, number>();
+
+    for (let s = 0; s < steps; s++) {
+      ball.pos = ball.pos.add(ball.vel.scale(h));
+
+      this.walls.forEach((w, wi) => {
+        if (w.broken) return;
+        const n = w.points.length;
+        const segCount = w.closed ? n : n - 1;
+        for (let k = 0; k < segCount; k++) {
+          const hit = collideSegment(ball, w.points[k], w.points[(k + 1) % n], w.restitution);
+          if (hit > 0) {
+            wallHits.set(wi, Math.max(wallHits.get(wi) ?? 0, hit));
+            if (hit > wallHit) {
+              wallHit = hit;
+              wallStyle = w.style;
+            }
+          }
+        }
+      });
+
+      this.bumpers.forEach((b, bi) => {
+        const hit = collideCircle(ball, b.pos, b.radius, b.restitution);
+        if (hit > 0) bumperHits.set(bi, Math.max(bumperHits.get(bi) ?? 0, hit));
+      });
+
+      this.collideMovers(ball, events);
+    }
+
+    if (wallHit > 0) events.push({ type: 'wall', speed: wallHit, style: wallStyle });
+    bumperHits.forEach((speed, index) => events.push({ type: 'bumper', index, speed }));
+    wallHits.forEach((speed, wi) => {
+      const w = this.walls[wi];
+      if (!w.def.breakable || speed < BREAK_MIN_SPEED) return;
+      w.hp -= 1;
+      if (w.hp <= 0) {
+        w.broken = true;
+        events.push({ type: 'break', wall: wi });
+      } else {
+        events.push({ type: 'crack', wall: wi });
+      }
+    });
+
+    // Chimneys
+    if (this.teleportLock && ball.pos.distance(this.teleportLock) > TELEPORT_RADIUS + BALL_RADIUS + 4) {
+      this.teleportLock = null;
+    }
+    for (const t of this.teleporters) {
+      for (const [from, to] of [
+        [t.a, t.b],
+        [t.b, t.a],
+      ] as const) {
+        if (this.teleportLock !== from && ball.pos.distance(from) < TELEPORT_RADIUS) {
+          ball.pos = to.clone();
+          this.teleportLock = to;
+          events.push({ type: 'teleport', from, to });
+          break;
+        }
+      }
+    }
+
+    // Cup capture
+    const cupDist = ball.pos.distance(this.cup);
+    const curSpeed = ball.vel.magnitude;
+    if ((cupDist < CUP_RADIUS * 0.75 && curSpeed < CUP_CAPTURE_SPEED) || (cupDist < CUP_RADIUS && curSpeed < 120)) {
+      events.push({ type: 'sink' });
+      return events;
+    }
+
+    // Hazards
+    if (this.staticWells.some((w) => w.core > 0 && ball.pos.distance(w.pos) < w.core)) {
+      events.push({ type: 'lost', reason: 'blackhole' });
+      return events;
+    }
+    if (!this.onGround(ball.pos)) {
+      events.push({ type: 'lost', reason: 'space' });
+      return events;
+    }
+    if (this.walls.some((w) => !w.broken && w.def.fill && pointInPolygon(ball.pos, w.points))) {
+      events.push({ type: 'glitch' });
+      return events;
+    }
+
+    // Friction and stopping
+    const resist = ROLLING_RESISTANCE * friction;
+    this.rollTime += dt;
+    const extraDrag = Math.max(0, this.rollTime - LONG_ROLL) * 0.6;
+    ball.vel = applyFriction(ball.vel, dt, resist, DRAG + extraDrag);
+    const after = ball.vel.magnitude;
+    this.slowTime = after < SLOW_SPEED ? this.slowTime + dt : 0;
+    if ((after < STOP_SPEED && acc.magnitude < resist) || this.slowTime > SLOW_TIME || this.rollTime > MAX_ROLL) {
+      ball.vel = vec(0, 0);
+      this.slowTime = 0;
+      events.push({ type: 'stopped' });
+    }
+    return events;
+  }
+}

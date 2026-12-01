@@ -1,0 +1,17 @@
+import { hole01 } from './hole01-candy-cane-moon';
+import { hole02 } from './hole02-frostbite-outpost';
+import { hole03 } from './hole03-wrapping-paper-world';
+import { hole04 } from './hole04-gingerbread-planet';
+import { hole05 } from './hole05-toy-workshop';
+import { hole06 } from './hole06-snow-globe';
+import { hole07 } from './hole07-cocoa-giant';
+import { hole08 } from './hole08-chimney-network';
+import { hole09 } from './hole09-coal-asteroid-belt';
+import { hole10 } from './hole10-twin-moons';
+import { hole11 } from './hole11-aurora-planet';
+import { hole12 } from './hole12-black-hole';
+import type { HoleDef } from './types';
+
+export const HOLES: HoleDef[] = [hole01, hole02, hole03, hole04, hole05, hole06, hole07, hole08, hole09, hole10, hole11, hole12];
+
+export type { HoleDef } from './types';

@@ -1,0 +1,535 @@
+import * as ex from 'excalibur';
+import * as art from '../art/draw';
+import { sfx, toggleMute, unlock } from '../audio/sfx';
+import { BALL_RADIUS, CUP_RADIUS, CourseWorld, type WorldEvent, puttSpeed, v } from '../course/world';
+import type { HoleDef } from '../holes/types';
+import type { Ball } from '../physics';
+import { loadProgress, recordScore } from '../progress';
+import { DIM_TEXT, GOLD, floatText, makeButton, screenText, text } from '../ui';
+
+// ---- Feel ------------------------------------------------------------------
+const MAX_DRAG = 180; // px of pointer pull for a full-power putt
+
+type State = 'ready' | 'aiming' | 'rolling' | 'lost' | 'sunk';
+
+export interface MapActivation {
+  completed?: number;
+}
+
+function resultName(strokes: number, par: number): string {
+  if (strokes === 1) return 'Hole in One!';
+  const diff = strokes - par;
+  if (diff <= -3) return 'Albatross!';
+  if (diff === -2) return 'Eagle!';
+  if (diff === -1) return 'Birdie!';
+  if (diff === 0) return 'Par';
+  if (diff === 1) return 'Bogey';
+  if (diff === 2) return 'Double Bogey';
+  return `+${diff}`;
+}
+
+export function fade(direction: 'in' | 'out') {
+  return new ex.FadeInOut({ duration: 350, direction, color: ex.Color.fromHex('#05060f') });
+}
+
+export class HoleScene extends ex.Scene {
+  private readonly hole: HoleDef;
+  private readonly nextSceneKey: string | null;
+  private course!: CourseWorld;
+  private ball!: Ball;
+
+  // Actors
+  private ballActor!: ex.Actor;
+  private elfActor!: ex.Actor;
+  private aimActor!: ex.Actor;
+  private bumperActors: ex.Actor[] = [];
+  private moverActors: ex.Actor[] = [];
+  private breakableActors = new Map<number, ex.Actor>();
+  private bridgeActors: ex.Actor[] = [];
+  private aim = { dir: ex.vec(1, 0), power: 0 };
+
+  // HUD
+  private strokesText!: ex.Text;
+  private hintEl!: ex.ScreenElement;
+  private overlay: ex.Entity[] = [];
+  private uiRects: ex.BoundingBox[] = [];
+
+  // Round state
+  private state: State = 'ready';
+  private strokes = 0;
+  private lastRestPos = ex.vec(0, 0);
+  private dragStart = ex.vec(0, 0);
+
+  constructor(hole: HoleDef, nextSceneKey: string | null) {
+    super();
+    this.hole = hole;
+    this.nextSceneKey = nextSceneKey;
+  }
+
+  override onInitialize(): void {
+    this.course = new CourseWorld(this.hole);
+    this.build();
+    this.bindInput();
+  }
+
+  override onActivate(): void {
+    this.resetRound();
+    this.showIntro();
+  }
+
+  // ---- Construction ------------------------------------------------------
+
+  private build() {
+    const hole = this.hole;
+    const world = this.course;
+
+    const bg = new ex.Actor({ pos: ex.vec(0, 0), anchor: ex.vec(0, 0), z: -10 });
+    bg.graphics.use(art.starfield(hole.id * 31));
+    this.add(bg);
+
+    const courseActor = new ex.Actor({ pos: ex.vec(0, 0), anchor: ex.vec(0, 0), z: 0 });
+    courseActor.graphics.use(art.course(hole));
+    this.add(courseActor);
+
+    // Light bridges
+    this.bridgeActors = (hole.bridges ?? []).map((b) => {
+      const piece = art.bridge(b.poly);
+      const a = new ex.Actor({ pos: piece.pos, anchor: ex.vec(0, 0), z: 0.2 });
+      a.graphics.use(piece.graphic);
+      this.add(a);
+      return a;
+    });
+
+    // Gravity wells / mounds
+    for (const w of hole.wells ?? []) {
+      const a = new ex.Actor({ pos: v(w.pos), z: 0.5 });
+      a.graphics.use(art.well(w.art, w.radius, w.core ?? 0));
+      if (w.art === 'blackhole') a.angularVelocity = 0.7;
+      if (w.art === 'teaser') a.angularVelocity = 0.5;
+      this.add(a);
+    }
+
+    // Breakable walls
+    world.walls.forEach((w, i) => {
+      if (!w.def.breakable) return;
+      const piece = art.breakableWall(w.def.points, !!(w.def.closed || w.def.fill), !!w.def.fill, hole.theme);
+      const a = new ex.Actor({ pos: piece.pos, anchor: ex.vec(0, 0), z: 1.5 });
+      a.graphics.use(piece.graphic);
+      this.add(a);
+      this.breakableActors.set(i, a);
+    });
+
+    // Bumpers
+    this.bumperActors = (hole.bumpers ?? []).map((b, i) => {
+      const a = new ex.Actor({ pos: v(b.pos), z: 2 });
+      const g = b.art === 'gumdrop' ? art.gumdrop(b.radius, i) : b.art === 'house' ? art.house(b.radius, i) : art.peppermint(b.radius);
+      a.graphics.use(g);
+      this.add(a);
+      return a;
+    });
+
+    // Moving obstacles
+    this.moverActors = (hole.movers ?? []).map((m, i) => {
+      const a = new ex.Actor({ pos: world.poses[i].pos, z: 3 });
+      const r = m.shape.radius;
+      switch (m.art) {
+        case 'drum':
+          a.graphics.use(art.toyDrum(r));
+          break;
+        case 'coal':
+          a.graphics.use(art.coal(r, i + 1));
+          a.angularVelocity = (i % 2 ? 1 : -1) * 0.8;
+          break;
+        case 'moon':
+          a.graphics.use(art.moon(r, m.well?.radius ?? 0));
+          a.angularVelocity = 0.2;
+          break;
+        case 'sleigh':
+          a.graphics.use(art.sleigh(m.shape.kind === 'capsule' ? m.shape.halfLength : 0, r));
+          break;
+      }
+      this.add(a);
+      return a;
+    });
+
+    // Cup + flag
+    const cupActor = new ex.Actor({ pos: world.cup, z: 1 });
+    cupActor.graphics.use(art.cup(CUP_RADIUS));
+    cupActor.angularVelocity = 1.2;
+    this.add(cupActor);
+    const flagActor = new ex.Actor({ pos: world.cup.add(ex.vec(2, 2)), anchor: ex.vec(9.5 / 44, 1), z: 6 });
+    flagActor.graphics.use(art.flag());
+    flagActor.graphics.opacity = 0.9;
+    this.add(flagActor);
+
+    // Ball, elf, aim guide
+    this.ball = { pos: v(hole.tee), vel: ex.vec(0, 0), radius: BALL_RADIUS };
+    this.ballActor = new ex.Actor({ pos: this.ball.pos, z: 5 });
+    this.ballActor.graphics.use(art.ornament(BALL_RADIUS));
+    this.add(this.ballActor);
+
+    this.elfActor = new ex.Actor({ pos: this.ball.pos, z: 4.5 });
+    this.elfActor.graphics.use(art.elf());
+    this.add(this.elfActor);
+
+    this.aimActor = new ex.Actor({ pos: this.ball.pos, z: 4 });
+    this.aimActor.graphics.use(art.aimGuide(this.aim));
+    this.add(this.aimActor);
+
+    // HUD
+    const hud = new ex.ScreenElement({ x: 20, y: 18, z: 100 });
+    hud.graphics.use(art.panel(340, 74));
+    this.add(hud);
+    this.add(screenText(text(`HOLE ${hole.id}  ·  ${hole.name.toUpperCase()}`, 16, GOLD, ex.TextAlign.Left, true), 38, 30));
+    this.strokesText = text('', 17, DIM_TEXT);
+    this.add(screenText(this.strokesText, 38, 58));
+
+    const btnW = 96;
+    const btnH = 38;
+    const retryX = art.VIEW_W - 20 - btnW * 2 - 10;
+    const mapX = art.VIEW_W - 20 - btnW;
+    this.add(makeButton('Retry', retryX, 24, btnW, btnH, false, () => this.resetRound(), 100));
+    this.add(makeButton('Map', mapX, 24, btnW, btnH, false, () => this.goToMap(), 100));
+    this.uiRects.push(new ex.BoundingBox(retryX, 24, mapX + btnW, 24 + btnH));
+
+    this.hintEl = screenText(text(hole.tagline, 19, ex.Color.White, ex.TextAlign.Center), art.VIEW_W / 2, art.VIEW_H - 46);
+    this.add(this.hintEl);
+  }
+
+  private bindInput() {
+    const pointer = this.input.pointers.primary;
+
+    pointer.on('down', (e) => {
+      unlock();
+      const evt = e as ex.PointerEvent;
+      if (this.state !== 'ready') return;
+      if (this.uiRects.some((r) => r.contains(evt.screenPos))) return;
+      this.state = 'aiming';
+      this.dragStart = evt.worldPos.clone();
+      this.aim.power = 0;
+    });
+
+    pointer.on('move', (e) => {
+      if (this.state !== 'aiming') return;
+      const pull = this.dragStart.sub((e as ex.PointerEvent).worldPos);
+      const len = pull.magnitude;
+      this.aim.power = Math.min(1, len / MAX_DRAG);
+      if (len > 0.001) this.aim.dir = pull.scale(1 / len);
+    });
+
+    pointer.on('up', () => {
+      if (this.state !== 'aiming') return;
+      if (this.aim.power < 0.05) {
+        // Treat as a cancelled aim rather than a whiffed stroke.
+        this.cancelAim();
+        return;
+      }
+      this.putt();
+    });
+
+    this.input.keyboard.on('press', (e) => {
+      unlock();
+      if (e.key === ex.Keys.R) this.resetRound();
+      if (e.key === ex.Keys.M) toggleMute();
+      if (e.key === ex.Keys.Escape) {
+        if (this.state === 'aiming') this.cancelAim();
+        else this.goToMap();
+      }
+      if (e.key === ex.Keys.Enter && this.state === 'sunk') this.goToMap(this.hole.id);
+      if (import.meta.env.DEV && e.key === ex.Keys.N && this.nextSceneKey) {
+        void this.engine.goToScene(this.nextSceneKey);
+      }
+    });
+  }
+
+  // ---- Round flow --------------------------------------------------------
+
+  private resetRound() {
+    for (const e of this.overlay) e.kill();
+    this.overlay = [];
+    this.course.reset();
+    this.breakableActors.forEach((a) => {
+      a.graphics.opacity = 1;
+      a.graphics.isVisible = true;
+    });
+    this.strokes = 0;
+    this.ball.pos = v(this.hole.tee);
+    this.ball.vel = ex.vec(0, 0);
+    this.lastRestPos = this.ball.pos.clone();
+    this.aim.dir = this.course.cup.sub(this.ball.pos).normalize();
+    this.showBall();
+    this.ballActor.rotation = 0;
+    this.aim.power = 0;
+    this.hintEl.actions.clearActions();
+    this.hintEl.graphics.opacity = 1;
+    this.state = 'ready';
+    this.updateHud();
+  }
+
+  private showBall() {
+    this.ballActor.actions.clearActions();
+    this.ballActor.scale = ex.vec(1, 1);
+    this.ballActor.graphics.opacity = 1;
+    this.ballActor.pos = this.ball.pos;
+  }
+
+  private cancelAim() {
+    this.state = 'ready';
+    this.aim.power = 0;
+  }
+
+  private putt() {
+    const power = this.aim.power;
+    this.ball.vel = this.aim.dir.scale(puttSpeed(power));
+    this.aim.power = 0;
+    this.strokes++;
+    this.course.startRoll();
+    this.state = 'rolling';
+    this.updateHud();
+    sfx.putt(power);
+    if (this.strokes === 1) this.hintEl.actions.fade(0, 600);
+  }
+
+  private updateHud() {
+    this.strokesText.text = `Par ${this.hole.par}   ·   Strokes ${this.strokes}`;
+  }
+
+  private goToMap(completed?: number) {
+    void this.engine.goToScene<MapActivation>('map', {
+      sceneActivationData: { completed },
+      sourceOut: fade('out'),
+      destinationIn: fade('in'),
+    });
+  }
+
+  private showIntro() {
+    const cx = art.VIEW_W / 2;
+    const backing = new ex.ScreenElement({ x: cx - 300, y: 232, z: 149 });
+    backing.graphics.use(art.panel(600, 140, 0.8));
+    const items = [
+      backing,
+      screenText(text(`HOLE ${this.hole.id}`, 18, GOLD, ex.TextAlign.Center, true), cx, 250, 150),
+      screenText(text(this.hole.name, 48, ex.Color.White, ex.TextAlign.Center, true), cx, 276, 150),
+      screenText(text(`Par ${this.hole.par}`, 20, DIM_TEXT, ex.TextAlign.Center), cx, 338, 150),
+    ];
+    for (const it of items) {
+      it.graphics.opacity = 0;
+      it.actions.fade(1, 250).delay(1300).fade(0, 450).die();
+      this.add(it);
+    }
+  }
+
+  // ---- Simulation --------------------------------------------------------
+
+  override onPreUpdate(_engine: ex.Engine, elapsedMs: number): void {
+    const dt = Math.min(elapsedMs / 1000, 1 / 30);
+    const world = this.course;
+    world.advance(dt);
+
+    // Moving parts
+    (this.hole.movers ?? []).forEach((m, i) => {
+      const a = this.moverActors[i];
+      a.pos = world.poses[i].pos;
+      if (m.shape.kind === 'capsule') a.rotation = world.poses[i].angle;
+    });
+    this.bridgeActors.forEach((a, i) => {
+      const on = world.bridgeActive(i);
+      const left = world.bridgeTimeLeft(i);
+      const flicker = on && left < 0.8 ? 0.45 + 0.45 * Math.abs(Math.sin(world.time * 22)) : 1;
+      a.graphics.opacity = on ? flicker : 0.1;
+    });
+
+    if (this.state === 'rolling') {
+      this.handle(world.step(this.ball, dt), dt);
+    } else if (this.state === 'ready' || this.state === 'aiming') {
+      this.handle(world.stepResting(this.ball), dt);
+    }
+
+    // Ball
+    if (this.state !== 'sunk' && this.state !== 'lost') this.ballActor.pos = this.ball.pos;
+
+    // Aim guide
+    this.aimActor.pos = this.ball.pos;
+    this.aimActor.graphics.isVisible = this.state === 'aiming';
+
+    // Elf stands behind the ball, facing the shot, and steps away while it rolls.
+    const elfVisible = this.state === 'ready' || this.state === 'aiming';
+    const op = this.elfActor.graphics.opacity;
+    this.elfActor.graphics.opacity = elfVisible ? Math.min(1, op + dt * 4) : Math.max(0, op - dt * 4);
+    if (elfVisible) {
+      const back = 30 + (this.state === 'aiming' ? this.aim.power * 14 : 0);
+      this.elfActor.pos = this.ball.pos.sub(this.aim.dir.scale(back));
+      this.elfActor.rotation = this.aim.dir.toAngle();
+    }
+  }
+
+  private handle(events: WorldEvent[], dt: number) {
+    for (const e of events) {
+      switch (e.type) {
+        case 'wall':
+          if (e.style === 'ribbon') sfx.ribbon();
+          else sfx.wall(e.speed);
+          if (e.speed > 550) this.camera.shake(3, 3, 120);
+          break;
+        case 'bumper': {
+          sfx.bumper();
+          const a = this.bumperActors[e.index];
+          a.actions.clearActions();
+          a.scale = ex.vec(1.15, 1.15);
+          a.actions.scaleTo({ scale: ex.vec(1, 1), duration: 160 });
+          break;
+        }
+        case 'mover':
+          if (this.state !== 'rolling' && e.speed < 80) {
+            // A gentle nudge on a resting ornament just pushes it along.
+            this.ball.vel = ex.vec(0, 0);
+            this.lastRestPos = this.ball.pos.clone();
+            break;
+          }
+          sfx.wall(e.speed + 200);
+          if (this.state !== 'rolling') {
+            this.course.startRoll();
+            this.aim.power = 0;
+            this.state = 'rolling';
+          }
+          break;
+        case 'crack': {
+          sfx.crack();
+          const a = this.breakableActors.get(e.wall);
+          if (a) a.graphics.opacity = Math.max(0.45, a.graphics.opacity - 0.25);
+          this.burst(this.ball.pos, ['#b8733d', '#fff6ea'], 8, 40, 140);
+          break;
+        }
+        case 'break': {
+          sfx.break();
+          const a = this.breakableActors.get(e.wall);
+          if (a) {
+            const pts = this.course.walls[e.wall].points;
+            const center = pts.reduce((s, p) => s.add(p), ex.vec(0, 0)).scale(1 / pts.length);
+            this.burst(center, ['#b8733d', '#8a4f2a', '#fff6ea'], 26, 60, 260);
+            a.graphics.isVisible = false;
+          }
+          this.camera.shake(4, 4, 160);
+          break;
+        }
+        case 'teleport':
+          sfx.teleport();
+          this.burst(e.from, ['#ffffff', '#cccccc'], 10, 30, 120);
+          this.burst(e.to, ['#ffffff', '#ffd96b'], 14, 40, 160);
+          break;
+        case 'lost':
+          this.loseBall(e.reason);
+          return;
+        case 'glitch':
+          this.ball.pos = this.lastRestPos.clone();
+          this.ball.vel = ex.vec(0, 0);
+          this.state = 'ready';
+          return;
+        case 'sink':
+          this.sink();
+          return;
+        case 'stopped':
+          this.lastRestPos = this.ball.pos.clone();
+          this.state = 'ready';
+          break;
+      }
+    }
+
+    if (this.state === 'rolling') {
+      // Tumble the ornament as it rolls.
+      const dir = Math.sign(this.ball.vel.x || 1);
+      this.ballActor.rotation += (dir * this.ball.vel.magnitude * dt) / (BALL_RADIUS * 3);
+    }
+  }
+
+  private loseBall(reason: 'space' | 'blackhole') {
+    this.state = 'lost';
+    this.aim.power = 0;
+    sfx.shatter();
+    this.burst(this.ball.pos, ['#d62839', '#ff8a95', '#ffffff', '#e8c35a'], 22, 60, 240);
+    this.ballActor.graphics.opacity = 0;
+    this.strokes += 1;
+    this.updateHud();
+    floatText(this, reason === 'blackhole' ? 'Swallowed by the black hole! +1' : 'Lost in space! +1', this.ball.pos, ex.Color.fromHex('#ff8a95'));
+
+    this.ballActor.actions.clearActions();
+    this.ballActor.actions.delay(900).callMethod(() => {
+      // Respawn where it last rested, unless that ground is gone (e.g. a bridge switched off).
+      const spot = this.course.onGround(this.lastRestPos) ? this.lastRestPos : v(this.hole.tee);
+      this.ball.pos = spot.clone();
+      this.ball.vel = ex.vec(0, 0);
+      this.lastRestPos = spot.clone();
+      this.showBall();
+      this.ballActor.scale = ex.vec(0.2, 0.2);
+      this.ballActor.actions.scaleTo({ scale: ex.vec(1, 1), duration: 200 });
+      this.state = 'ready';
+    });
+  }
+
+  private burst(at: ex.Vector, colors: string[], count: number, minSpeed: number, maxSpeed: number) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = minSpeed + Math.random() * (maxSpeed - minSpeed);
+      const p = new ex.Actor({ pos: at, vel: ex.vec(Math.cos(angle) * speed, Math.sin(angle) * speed), z: 7 });
+      p.acc = p.vel.scale(-1.4);
+      p.angularVelocity = (Math.random() - 0.5) * 10;
+      p.graphics.use(
+        new ex.Polygon({
+          points: [ex.vec(0, -5), ex.vec(1.5, -1.5), ex.vec(5, 0), ex.vec(1.5, 1.5), ex.vec(0, 5), ex.vec(-1.5, 1.5), ex.vec(-5, 0), ex.vec(-1.5, -1.5)],
+          color: ex.Color.fromHex(colors[i % colors.length]),
+        }),
+      );
+      p.actions.delay(250 + Math.random() * 300).fade(0, 500).die();
+      this.add(p);
+    }
+  }
+
+  // ---- Finish ------------------------------------------------------------
+
+  private sink() {
+    this.state = 'sunk';
+    this.ball.vel = ex.vec(0, 0);
+    this.ball.pos = this.course.cup.clone();
+    sfx.sink();
+    this.ballActor.actions.clearActions();
+    this.ballActor.actions
+      .moveTo({ pos: this.course.cup, duration: 120 })
+      .scaleTo({ scale: ex.vec(0.1, 0.1), duration: 260 })
+      .callMethod(() => (this.ballActor.graphics.opacity = 0));
+    this.burst(this.course.cup, ['#ffd96b', '#ffffff', '#ff6b7f', '#6bffb0'], 36, 80, 340);
+    const prevBest = loadProgress().best[this.hole.id];
+    recordScore(this.hole.id, this.strokes);
+    const newBest = prevBest !== undefined && this.strokes < prevBest;
+    this.ballActor.actions.delay(500).callMethod(() => this.showResult(newBest));
+  }
+
+  private showResult(newBest: boolean) {
+    const cx = art.VIEW_W / 2;
+    const cy = art.VIEW_H / 2;
+    const w = 460;
+    const h = 250;
+    const items: ex.Entity[] = [];
+
+    const bg = new ex.ScreenElement({ x: cx - w / 2, y: cy - h / 2, z: 200 });
+    bg.graphics.use(art.panel(w, h, 0.94));
+    items.push(bg);
+
+    const diff = this.strokes - this.hole.par;
+    const headlineColor = diff < 0 || this.strokes === 1 ? GOLD : ex.Color.White;
+    items.push(screenText(text(`HOLE ${this.hole.id} COMPLETE`, 16, DIM_TEXT, ex.TextAlign.Center, true), cx, cy - 98, 201));
+    items.push(screenText(text(resultName(this.strokes, this.hole.par), 44, headlineColor, ex.TextAlign.Center, true), cx, cy - 72, 201));
+    const line = `${this.strokes} stroke${this.strokes === 1 ? '' : 's'}  ·  par ${this.hole.par}${newBest ? '  ·  new best!' : ''}`;
+    items.push(screenText(text(line, 20, ex.Color.White, ex.TextAlign.Center), cx, cy - 10, 201));
+    items.push(makeButton('Retry', cx - 180, cy + 44, 160, 48, false, () => this.resetRound()));
+    items.push(makeButton('Continue', cx + 20, cy + 44, 160, 48, true, () => this.goToMap(this.hole.id)));
+
+    for (const it of items) {
+      if (it instanceof ex.Actor) {
+        it.graphics.opacity = 0;
+        it.actions.fade(1, 250);
+      }
+      this.add(it);
+    }
+    this.overlay = items;
+  }
+}
