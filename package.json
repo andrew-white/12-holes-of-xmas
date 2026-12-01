@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "package": "npm run build && rm -f twelve-holes-of-christmas.zip && cd dist && zip -rq -X ../twelve-holes-of-christmas.zip . -x '*.DS_Store' && cd .. && echo 'Created twelve-holes-of-christmas.zip (upload to itch.io as HTML)'"
   },
   "dependencies": {
     "excalibur": "1.0.1"

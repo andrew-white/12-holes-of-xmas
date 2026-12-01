@@ -50,9 +50,14 @@ npm install
 npm run dev       # dev server at http://localhost:5173
 npm run build     # type-check and build to dist/
 npm run preview   # serve the production build
+npm run package   # build and zip for itch.io -> twelve-holes-of-christmas.zip
 ```
 
-The build uses relative paths, so `dist/` can be zipped and uploaded as-is to itch.io or any static host.
+### Publishing on itch.io
+
+Run `npm run package`, then on the itch project page set **Kind of project** to **HTML**, upload the zip,
+tick **This file will be played in the browser**, set the viewport to **1280 × 720**, and enable the
+fullscreen button. The build uses relative paths, so it also works on any static host.
 
 ## Project layout
 
