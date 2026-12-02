@@ -24,7 +24,7 @@ light all twelve and the star on top shines.
 | 2 | Dashing Through the Slow (ice planet) | Low friction luge run; deep snow brakes, and the last drift guards the cup | 3 |
 | 3 | Gift Warp | A strong gravity warp whose eye flings the ball along a turning arrow; ribbon and gift obstacles | 4 |
 | 4 | The Puttcracker Sweet (gingerbread house) | Breakable walls: hard hits smash through, soft ones crack | 3 |
-| 5 | Toy Workshop | Conveyor belts, marching toy drums (moving obstacles) | 3 |
+| 5 | Carol of the Belts (toy workshop) | Conveyor belts that carry the ball off the edge; offset walls of toy blocks; a marching drum | 4 |
 | 6 | Snow Globe | Slopes: a snow mound that pushes the ball away | 3 |
 | 7 | Cocoa Giant (gas giant) | Wind bands | 4 |
 | 8 | Chimney Network | Teleporting chimneys between rooftop islands | 4 |

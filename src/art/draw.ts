@@ -193,6 +193,36 @@ function drawPattern(ctx: CanvasRenderingContext2D, theme: PlanetTheme, w: numbe
       }
       ctx.globalAlpha = 1;
       break;
+    case 'planks':
+      // Floorboards: staggered joints, a little grain, and nail heads
+      for (let y = 0, row = 0; y < h; y += 38, row++) {
+        ctx.globalAlpha = 0.18 + rand() * 0.5;
+        ctx.fillRect(0, y, w, 38);
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 5; i++) {
+          const gx = rand() * w;
+          const gy = y + 6 + rand() * 26;
+          ctx.beginPath();
+          ctx.moveTo(gx, gy);
+          ctx.quadraticCurveTo(gx + 40, gy + (rand() - 0.5) * 6, gx + 60 + rand() * 60, gy);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(30, 15, 5, 0.45)';
+        ctx.fillRect(0, y, w, 2);
+        for (let x = (row % 2) * 110 + rand() * 60; x < w; x += 220) {
+          ctx.fillRect(x, y, 2, 38);
+          for (const ny of [9, 29]) {
+            ctx.beginPath();
+            ctx.arc(x - 6, y + ny, 1.6, 0, TAU);
+            ctx.arc(x + 8, y + ny, 1.6, 0, TAU);
+            ctx.fill();
+          }
+        }
+        ctx.fillStyle = theme.surfaceAccent;
+      }
+      break;
     case 'grid':
       ctx.globalAlpha = 0.55;
       ctx.lineWidth = 10;
@@ -231,8 +261,8 @@ function perimeter(pts: Point[], closed: boolean) {
   return sum;
 }
 
-const wallWidth = (style: WallStyle) => (style === 'gingerbread' ? 20 : style === 'gift' ? 3 : 14);
-const wallHeight = (style: WallStyle) => (style === 'gift' ? 16 : WALL_HEIGHT);
+const wallWidth = (style: WallStyle) => (style === 'gingerbread' ? 20 : style === 'gift' || style === 'blocks' ? 3 : 14);
+const wallHeight = (style: WallStyle) => (style === 'gift' || style === 'blocks' ? 16 : WALL_HEIGHT);
 
 /**
  * Draw only the blurred shadow of whatever `paint` draws. (Canvas `filter: blur` doesn't work in
@@ -263,6 +293,43 @@ function drawWallShadow(ctx: CanvasRenderingContext2D, pts: Point[], closed: boo
   });
 }
 
+const BLOCK_COLORS = ['#d63a30', '#2670bf', '#b9690a', '#2c8a49'];
+
+/** A row of wooden alphabet blocks filling a box. */
+function drawBlocks(ctx: CanvasRenderingContext2D, pts: Point[], label: string) {
+  const b = bounds(pts, 0);
+  const vertical = b.h > b.w;
+  const size = Math.min(b.w, b.h);
+  const count = label.length || Math.max(1, Math.round(Math.max(b.w, b.h) / size));
+  const step = Math.max(b.w, b.h) / count;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < count; i++) {
+    const x = vertical ? b.x : b.x + i * step;
+    const y = vertical ? b.y + i * step : b.y;
+    const w = vertical ? size : step;
+    const h = vertical ? step : size;
+    const color = BLOCK_COLORS[(i + Math.round(b.x / 100)) % BLOCK_COLORS.length];
+    ctx.fillStyle = '#8a6235'; // front face
+    ctx.fillRect(x, y + h, w, wallHeight('blocks'));
+    ctx.fillStyle = '#e9c893'; // wooden top with a painted border
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(60, 35, 10, 0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 5, y + 5, w - 10, h - 10);
+    ctx.fillStyle = color;
+    ctx.font = `bold ${Math.round(Math.min(w, h) * 0.52)}px ${UI_FONT}`;
+    ctx.fillText(label[i] ?? '', x + w / 2, y + h / 2 + 1);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.fillRect(x + 1.5, y + 1.5, w - 3, 2);
+  }
+  ctx.restore();
+}
+
 /** A raised wall: side faces extruded downward, then a lit top. */
 function drawWall(
   ctx: CanvasRenderingContext2D,
@@ -271,7 +338,12 @@ function drawWall(
   fill: boolean,
   style: WallStyle,
   theme: PlanetTheme,
+  label = '',
 ) {
+  if (style === 'blocks') {
+    drawBlocks(ctx, pts, label);
+    return;
+  }
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = closed ? 'butt' : 'round';
@@ -486,27 +558,9 @@ function drawZone(ctx: CanvasRenderingContext2D, z: ZoneDef, seed: number) {
       break;
     }
     case 'conveyor': {
-      ctx.fillStyle = '#3a3f4a';
+      // The bed of the belt; the moving slats are their own actors (see beltSlat).
+      ctx.fillStyle = '#23262e';
       ctx.fillRect(b.x, b.y, b.w, b.h);
-      const f = z.force ?? [0, 0];
-      const ang = Math.atan2(f[1], f[0]);
-      ctx.strokeStyle = '#ffd34d';
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      const cx = b.x + b.w / 2;
-      const cy = b.y + b.h / 2;
-      const span = Math.max(b.w, b.h);
-      ctx.translate(cx, cy);
-      ctx.rotate(ang);
-      for (let s = -span; s < span; s += 36) {
-        for (let t = -span; t < span; t += 60) {
-          ctx.beginPath();
-          ctx.moveTo(s - 8, t - 12);
-          ctx.lineTo(s + 4, t);
-          ctx.lineTo(s - 8, t + 12);
-          ctx.stroke();
-        }
-      }
       break;
     }
     case 'wind': {
@@ -552,6 +606,27 @@ function drawZone(ctx: CanvasRenderingContext2D, z: ZoneDef, seed: number) {
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.restore();
+}
+
+/** One slat of a conveyor belt, moving toward +x; `across` is the belt's width. Kept low contrast: it moves fast. */
+export function beltSlat(length: number, across: number): ex.Canvas {
+  return new ex.Canvas({
+    width: Math.ceil(length),
+    height: Math.ceil(across),
+    cache: true,
+    draw: (ctx) => {
+      ctx.fillStyle = '#454a55';
+      ctx.fillRect(0, 0, length, across);
+      const seam = ctx.createLinearGradient(0, 0, 14, 0); // a soft seam between slats
+      seam.addColorStop(0, '#383c46');
+      seam.addColorStop(1, '#454a55');
+      ctx.fillStyle = seam;
+      ctx.fillRect(0, 0, 14, across);
+      ctx.fillStyle = '#747b89'; // side rails
+      ctx.fillRect(0, 0, length, 5);
+      ctx.fillRect(0, across - 5, length, 5);
+    },
+  });
 }
 
 function drawChimney(ctx: CanvasRenderingContext2D, x: number, y: number, color: string) {
@@ -710,6 +785,7 @@ export function course(hole: HoleDef): ex.Canvas {
         ctx.closePath();
       }
       ctx.clip();
+      if (hole.decor === 'workshop') drawWorkshopFloor(ctx);
       for (const [i, z] of (hole.zones ?? []).entries()) {
         if (z.kind === 'snow') {
           softShadow(ctx, 3, 5, 10, 0.4, () => {
@@ -765,7 +841,7 @@ export function courseWalls(hole: HoleDef): ex.Canvas {
         for (const poly of hole.ground) drawWall(ctx, poly, true, false, edgeStyleOf(hole), theme);
       }
       for (const w of fixedWallsOf(hole)) {
-        drawWall(ctx, w.points, !!(w.closed || w.fill), !!w.fill, w.style ?? 'candy', theme);
+        drawWall(ctx, w.points, !!(w.closed || w.fill), !!w.fill, w.style ?? 'candy', theme, w.label);
       }
 
       for (const [i, t] of (hole.teleporters ?? []).entries()) {
@@ -969,6 +1045,148 @@ export function gumdrop(radius: number, seed: number): ex.Canvas {
       }
     },
   });
+}
+
+/** A spinning top seen from above. */
+export function spinningTop(radius: number, seed: number): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 8);
+  const c = size / 2;
+  const colors = seed % 2 ? ['#2f7fd1', '#f2b632'] : ['#e2493f', '#3aa35a'];
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i % 2 ? '#fff4dc' : colors[(i / 2) % 2 | 0];
+        ctx.beginPath();
+        ctx.moveTo(c, c);
+        ctx.arc(c, c, radius, (i / 6) * TAU, ((i + 1) / 6) * TAU);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#c9932f';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(c, c, radius - 1.5, 0, TAU);
+      ctx.stroke();
+      drawDome(ctx, c, radius);
+      const knob = ctx.createRadialGradient(c - 2, c - 2, 1, c, c, radius * 0.3);
+      knob.addColorStop(0, '#fff2c8');
+      knob.addColorStop(1, '#a8702a');
+      ctx.fillStyle = knob;
+      ctx.beginPath();
+      ctx.arc(c, c, radius * 0.28, 0, TAU);
+      ctx.fill();
+    },
+  });
+}
+
+/** A brass gear from the workshop's machinery. */
+export function gear(radius: number): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 8);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      const teeth = 10;
+      const g = ctx.createRadialGradient(c - radius * 0.3, c - radius * 0.35, 2, c, c, radius);
+      g.addColorStop(0, '#ffe7a3');
+      g.addColorStop(0.6, '#d9a441');
+      g.addColorStop(1, '#8f6420');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      for (let i = 0; i < teeth * 4; i++) {
+        const r = i % 4 < 2 ? radius : radius * 0.8;
+        const a = (i / (teeth * 4)) * TAU;
+        ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#6b4714';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#6b4714';
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * TAU;
+        ctx.beginPath();
+        ctx.arc(c + Math.cos(a) * radius * 0.5, c + Math.sin(a) * radius * 0.5, radius * 0.11, 0, TAU);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(c, c, radius * 0.2, 0, TAU);
+      ctx.fill();
+    },
+  });
+}
+
+/** Things lying flat on the workshop floor: a blueprint, paint, shavings and a ruler. */
+function drawWorkshopFloor(ctx: CanvasRenderingContext2D) {
+  const rand = mulberry32(55);
+  ctx.save();
+  // Blueprint of a rocket-powered sleigh, naturally
+  ctx.save();
+  ctx.translate(228, 225);
+  ctx.rotate(-0.14);
+  ctx.fillStyle = 'rgba(38, 88, 150, 0.85)';
+  ctx.fillRect(-66, -46, 132, 92);
+  ctx.strokeStyle = 'rgba(215, 232, 255, 0.35)';
+  ctx.lineWidth = 1;
+  for (let i = -60; i <= 60; i += 15) {
+    ctx.beginPath();
+    ctx.moveTo(i, -46);
+    ctx.lineTo(i, 46);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(235, 244, 255, 0.95)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-38, -10, 66, 26, 10);
+  ctx.moveTo(-44, 26);
+  ctx.lineTo(34, 26);
+  ctx.quadraticCurveTo(50, 24, 44, 8);
+  ctx.moveTo(-38, -4);
+  ctx.lineTo(-54, -12);
+  ctx.lineTo(-54, 16);
+  ctx.lineTo(-38, 10);
+  ctx.stroke();
+  ctx.restore();
+  // Paint splats
+  for (const [x, y, color] of [
+    [180, 520, '#e2493f'],
+    [252, 560, '#3aa35a'],
+    [1085, 180, '#2f7fd1'],
+    [620, 560, '#f2b632'],
+  ] as const) {
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.6;
+    for (let i = 0; i < 9; i++) {
+      const a = rand() * TAU;
+      const d = rand() * 24;
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, i === 0 ? 13 : 2 + rand() * 6, 0, TAU);
+      ctx.fill();
+    }
+  }
+  // Wood shavings
+  ctx.globalAlpha = 0.8;
+  ctx.strokeStyle = '#e6c48f';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 46; i++) {
+    const x = [170, 590, 960, 1060][i % 4] + (rand() - 0.5) * 130;
+    const y = 160 + rand() * 430;
+    ctx.beginPath();
+    ctx.arc(x, y, 2 + rand() * 3, rand() * TAU, rand() * TAU + 2);
+    ctx.stroke();
+  }
+  // Ruler along the bottom wall
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = '#e7bf55';
+  ctx.fillRect(930, 588, 190, 16);
+  ctx.fillStyle = '#5a3d12';
+  for (let i = 0; i <= 19; i++) ctx.fillRect(932 + i * 9.8, 588, 1.5, i % 5 ? 5 : 10);
+  ctx.restore();
 }
 
 /** Top-down snowman: stacked snowballs, coal eyes, a carrot nose and a red scarf. */

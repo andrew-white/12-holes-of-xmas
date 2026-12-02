@@ -3,7 +3,7 @@ import * as art from '../art/draw';
 import { music } from '../audio/music';
 import type { SongId } from '../audio/songs';
 import { sfx, toggleMute, unlock } from '../audio/sfx';
-import { BALL_RADIUS, CUP_RADIUS, CourseWorld, type WorldEvent, noRestRadius, puttSpeed, v } from '../course/world';
+import { BALL_RADIUS, BELT_SPEED, CUP_RADIUS, CourseWorld, type WorldEvent, noRestRadius, puttSpeed, v } from '../course/world';
 import type { HoleDef } from '../holes/types';
 import type { Ball } from '../physics';
 import { loadProgress, recordScore } from '../progress';
@@ -50,6 +50,7 @@ export class HoleScene extends ex.Scene {
   private moverShadows: ex.Actor[] = [];
   private ballShadow!: ex.Actor;
   private wasInSnow = false;
+  private belts: { slats: ex.Actor[]; start: ex.Vector; dir: ex.Vector; length: number; slat: number }[] = [];
   private warpActors: { actor: ex.Actor; spin: number }[] = [];
   private breakableActors = new Map<number, ex.Actor>();
   private bridgeActors: ex.Actor[] = [];
@@ -99,6 +100,26 @@ export class HoleScene extends ex.Scene {
     wallsActor.graphics.use(art.courseWalls(hole));
     this.add(wallsActor);
 
+    // Conveyor belts: slats that run along the belt and wrap around
+    for (const z of hole.zones ?? []) {
+      if (z.kind !== 'conveyor' || !z.force) continue;
+      const box = ex.BoundingBox.fromPoints(z.poly.map(v));
+      const dir = v(z.force).normalize();
+      const vertical = Math.abs(dir.y) > Math.abs(dir.x);
+      const length = vertical ? box.height : box.width;
+      const count = Math.round(length / 82);
+      const slat = length / count;
+      const graphic = art.beltSlat(slat, vertical ? box.width : box.height);
+      const start = box.center.sub(dir.scale(length / 2));
+      const slats = Array.from({ length: count + 1 }, () => {
+        const a = new ex.Actor({ z: 0.1, rotation: dir.toAngle() });
+        a.graphics.use(graphic);
+        this.add(a);
+        return a;
+      });
+      this.belts.push({ slats, start, dir, length, slat });
+    }
+
     // Light bridges
     this.bridgeActors = (hole.bridges ?? []).map((b) => {
       const piece = art.bridge(b.poly);
@@ -137,8 +158,12 @@ export class HoleScene extends ex.Scene {
         b.art === 'gumdrop' ? art.gumdrop(b.radius, i)
         : b.art === 'house' ? art.house(b.radius, i)
         : b.art === 'snowman' ? art.snowman(b.radius)
+        : b.art === 'top' ? art.spinningTop(b.radius, i)
+        : b.art === 'gear' ? art.gear(b.radius)
         : art.peppermint(b.radius);
       a.graphics.use(g);
+      if (b.art === 'top') a.angularVelocity = 2.2;
+      if (b.art === 'gear') a.angularVelocity = -0.9;
       this.add(a);
       return a;
     });
@@ -360,6 +385,17 @@ export class HoleScene extends ex.Scene {
       this.moverShadows[i].pos = a.pos.add(art.shadowOffset(m.shape.radius));
       this.moverShadows[i].rotation = m.shape.kind === 'capsule' ? a.rotation : 0;
     });
+    for (const b of this.belts) {
+      b.slats.forEach((a, i) => {
+        // One spare slat, so one is always rolling on as another rolls off.
+        const at = (i - 1) * b.slat + ((world.time * BELT_SPEED) % b.slat);
+        const from = Math.max(0, at);
+        const to = Math.min(at + b.slat, b.length);
+        a.pos = b.start.add(b.dir.scale((from + to) / 2));
+        const shown = (to - from) / b.slat;
+        a.scale = Math.abs(b.dir.y) > Math.abs(b.dir.x) ? ex.vec(1, shown) : ex.vec(shown, 1);
+      });
+    }
     for (const w of this.warpActors) w.actor.rotation = world.time * w.spin;
     this.bridgeActors.forEach((a, i) => {
       const on = world.bridgeActive(i);

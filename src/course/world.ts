@@ -34,11 +34,12 @@ export const LIP_LOSS = 0.45; // share of speed the lip takes from a ball throug
 const LIP_REACH = CUP_RADIUS + BALL_RADIUS - 1; // a ball whose body overlaps the hole clips the lip on its way past
 export const EYE_RADIUS = 20; // a warp's eye
 const TELEPORT_RADIUS = 16;
+export const BELT_SPEED = 480; // px/s that conveyor belts run at
 const BREAK_MIN_SPEED = 120;
 const SMASH_SPEED = 480; // a hit this hard breaks a breakable wall outright
 const SMASH_KEEP = 0.62; // share of speed a ball keeps when it breaks through
 
-const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6, gift: 0.7 };
+const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6, gift: 0.7, blocks: 0.75 };
 const ZONE_FRICTION: Record<ZoneKind, number> = { ice: 0.25, snow: 14, tape: 4.5, conveyor: 1, wind: 1 };
 
 export const v = (p: Point) => vec(p[0], p[1]);
@@ -261,14 +262,16 @@ export class CourseWorld {
     return this.zones.some((z) => z.kind === 'snow' && pointInPolygon(p, z.poly));
   }
 
-  /** Total acceleration and friction multiplier at a point. */
-  forceAt(p: Vector): { acc: Vector; friction: number } {
+  /** Total acceleration and friction multiplier at a point, for a ball moving at `vel`. */
+  forceAt(p: Vector, vel = Vector.Zero): { acc: Vector; friction: number } {
     let acc = Vector.Zero;
     let friction = this.hole.friction ?? 1;
     for (const z of this.zones) {
       if (pointInPolygon(p, z.poly)) {
         friction *= z.friction;
-        acc = acc.add(z.force);
+        // A belt drags the ball up to its own speed, and no faster.
+        const keepingUp = z.kind === 'conveyor' && vel.dot(z.force) >= BELT_SPEED * z.force.magnitude;
+        if (!keepingUp) acc = acc.add(z.force);
       }
     }
     for (const w of this.wells()) {
@@ -389,7 +392,7 @@ export class CourseWorld {
 
   step(ball: Ball, dt: number): WorldEvent[] {
     const events: WorldEvent[] = [];
-    const { acc, friction } = this.forceAt(ball.pos);
+    const { acc, friction } = this.forceAt(ball.pos, ball.vel);
     ball.vel = ball.vel.add(acc.scale(dt));
 
     const speed = ball.vel.magnitude;

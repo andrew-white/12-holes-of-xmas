@@ -7,7 +7,7 @@
  */
 export type Point = [number, number];
 
-export type SurfacePattern = 'stripes' | 'dots' | 'speckle' | 'bricks' | 'bands' | 'grid';
+export type SurfacePattern = 'stripes' | 'dots' | 'speckle' | 'bricks' | 'bands' | 'grid' | 'planks';
 
 export interface PlanetTheme {
   /** Main fairway fill. */
@@ -24,7 +24,7 @@ export interface PlanetTheme {
   ringed?: boolean;
 }
 
-export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread' | 'gift';
+export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread' | 'gift' | 'blocks';
 
 export interface WallDef {
   points: Point[];
@@ -33,6 +33,8 @@ export interface WallDef {
   /** Draw as a solid filled block (implies closed). */
   fill?: boolean;
   style?: WallStyle;
+  /** What a wall of toy blocks spells. */
+  label?: string;
   /** Bounciness. Default 0.78; ribbon walls default to 1.1. */
   restitution?: number;
   /** If set, the wall breaks after this many solid hits. A hard enough hit smashes straight through. */
@@ -44,7 +46,7 @@ export interface Bumper {
   radius: number;
   /** >1 adds energy. Default 1.15. */
   restitution?: number;
-  art?: 'peppermint' | 'gumdrop' | 'house' | 'snowman';
+  art?: 'peppermint' | 'gumdrop' | 'house' | 'snowman' | 'top' | 'gear';
 }
 
 export type ZoneKind = 'ice' | 'snow' | 'tape' | 'conveyor' | 'wind';
@@ -55,7 +57,7 @@ export interface ZoneDef {
   kind: ZoneKind;
   /** Friction multiplier. Defaults: ice 0.25, snow 14, tape 4.5, others 1. */
   friction?: number;
-  /** Constant push in px/s². Keep it below ~140 if the ball should be able to rest here. */
+  /** Push in px/s². A conveyor stops pushing once the ball keeps up with the belt. Otherwise keep it below ~140 if the ball should be able to rest here. */
   force?: Point;
 }
 
@@ -124,5 +126,5 @@ export interface HoleDef {
   /** Whole-hole friction multiplier. Default 1. */
   friction?: number;
   /** Extra scenery drawn under the course. */
-  decor?: 'snowglobe';
+  decor?: 'snowglobe' | 'workshop';
 }

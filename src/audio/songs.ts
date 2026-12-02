@@ -16,6 +16,7 @@
  * Hole 2 is a club remix of "Jingle Bells" (James Pierpont, 1857).
  * Hole 3 is a club remix of "Jolly Old Saint Nicholas" (traditional, 1800s).
  * Hole 4 is a club remix of the "Dance of the Sugar Plum Fairy" and "Russian Dance" from Tchaikovsky's Nutcracker Suite (1892).
+ * Hole 5 is a club remix of "Carol of the Bells" ("Shchedryk", Mykola Leontovych, 1916).
  * Waiting for a hole of its own: a remix of "Deck the Halls" (Welsh, traditional), saved as `deck`.
  * The jingle for sinking a putt is the last line of "We Wish You a Merry Christmas" (traditional).
  * The other hole melodies are original, with two nods to public-domain carols:
@@ -123,6 +124,17 @@ const RUSSIAN = `G5 G5:1 F#5:1 G5 G5 E5 D5 C5 E5 | D5 D5:1 C#5:1 D5 D5 B4 A4 G4 
   | A4 A4:1 D5:1 G4 G4:1 D5:1 F#4 F#4:1 D5:1 A4 A4:1 D5:1 | B4 B4:1 D5:1 G4 G4:1 D5:1`; // the last bar's second half varies
 const RUSSIAN_TWICE = `${RUSSIAN} A4 G4 A4:1 D5:1 E5:1 F#5:1 | ${RUSSIAN} A4 F#4 G4:4`;
 const RUSSIAN_HIGH = 'D6:4 B5:4 A5:4 D6:4 | D6:4 B5:4 A5:4';
+
+// Building blocks for hole 5's remix of "Carol of the Bells" (in G minor). Each original 3/4 bar becomes half a 4/4 bar.
+const BELL = 'Bb5:3 A5:1 Bb5 G5';
+const BELL_BAR = `${BELL} ${BELL}`;
+const BELL_HIGH = 'D6:3 C6:1 D6 Bb5';
+const BELL_HIGH_BAR = `${BELL_HIGH} ${BELL_HIGH}`;
+const CHEER = 'G6:3 G6:1 G6 F6:1 Eb6:1 D6:3 D6:1 D6 C6:1 Bb5:1'; // "one seems to hear words of good cheer"
+const CHEER_LOW = 'Eb6:3 Eb6:1 Eb6 D6:1 C6:1 Bb5:3 Bb5:1 Bb5 A5:1 G5:1';
+const FROM_EVERYWHERE = 'C6:3 C6:1 C6 D6:1 C6:1 G5:3 G5:1 G5 G5';
+const GAILY = 'D5:1 E5:1 F#5:1 G5:1 A5 Bb5 C6 D6:1 C6:3 Bb5'; // "gaily they ring"
+const BELL_TOLL = 'G6:4 D6:4 G6:4 D6:4 | F6:4 D6:4 F6:4 D6:4 | G6:4 Eb6:4 G6:4 Eb6:4 | G6:4 Eb6:4 C6:4 Eb6:4';
 
 export const SONGS = {
   // -------------------------------------------------------------------------
@@ -389,17 +401,61 @@ export const SONGS = {
     ],
   },
 
-  // 5 Toy Workshop: a wind-up toy march.
+  // 5 Carol of the Belts: a dark, driving remix of "Carol of the Bells".
+  // The four-note bell figure runs like machinery; the drop adds tolling bells, then the whole carol.
   hole5: {
-    bpm: 164,
-    chords: 'C G C G F C G C',
+    bpm: 140,
+    chords: `
+      Gm Bb Eb Cm Gm Bb Eb Cm
+      Gm Bb Cm Gm
+      Cm+Gm Cm+Gm Cm+Gm D7
+      Gm Eb D7 D7+r
+      Gm Bb Eb Cm Gm Bb Eb Cm
+      Gm Bb Cm Gm
+      Cm+Gm Cm+Gm Cm+Gm D7`,
     lead: `
-      C5 r E5 r G5 C6:4 r:2      | B5 r D6 r B5 G5 D5:4       | E5 G5 C6 E6 D6 C6 G5:4    | B5 A5 G5 F5 D5:4 G5:4
-      A5 r C6 r F6:4 E6 D6       | C6 r G5 r E5:4 G5:4        | D6 D6 D6 r B5 C6 D6:4      | C6:4 G5 E5 C5:4 r:4`,
-    leadDuty: 0.5,
-    arp: 'stab',
-    bass: 'walk',
-    drums: withFill('k.s.k.ssk.s.k.sj', 'k.s.k.ssk.ssssss'),
+      ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR}
+      ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR}
+      ${BELL_HIGH_BAR} | ${BELL_HIGH_BAR} | ${BELL_HIGH_BAR} | ${BELL_HIGH_BAR}
+      ${CHEER} | ${FROM_EVERYWHERE} | ${CHEER} | ${GAILY}
+      ${BELL_BAR} | ${rep('Bb5:1 A5:1 Bb5:1 G5:1', 4)} | ${rep('C6', 8)} | ${rep('D6:1', 8)} r:8
+      ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR}
+      ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR}
+      ${BELL_HIGH_BAR} | ${BELL_HIGH_BAR} | ${BELL_HIGH_BAR} | ${BELL_HIGH_BAR}
+      ${CHEER} | ${FROM_EVERYWHERE} | ${CHEER} | ${GAILY}`,
+    counter: `
+      ${rep('r:16', 4)}
+      D5:16 | F5:16 | Eb5:16 | Eb5:16
+      ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR}
+      ${CHEER_LOW} | r:16 | ${CHEER_LOW} | r:16
+      r:16 | r:16 | ${rep('A5', 8)} | ${rep('F#5:1', 8)} r:8
+      ${BELL_TOLL} | ${BELL_TOLL}
+      ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR} | ${BELL_BAR}
+      ${CHEER_LOW} | r:16 | ${CHEER_LOW} | r:16`,
+    leadDuty: 0.125,
+    counterDuty: 0.125,
+    echo: true,
+    sections: [
+      // The machine starts up
+      { bars: 4, arp: 'none', bass: 'offbeat', drums: [`${KICK}/..h...h...h...h.`] },
+      { bars: 4, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${OPEN}`, `${KICK}/${CLAP}/${OPEN}/........s.s.ssss`, 4) },
+      // The carol
+      { bars: 8, arp: 'club', bass: 'offbeat', leadDuty: 0.25, drums: withFill(`${KICK}/${CLAP}/${OPEN}/${BELLS}`, `${KICK}/${CLAP}/${OPEN}/........s.s.ssss`) },
+      // Build
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // Drop
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
   // 6 Snow Globe: a music-box waltz.
