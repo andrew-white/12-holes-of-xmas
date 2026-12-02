@@ -29,8 +29,8 @@ export const hole05: HoleDef = {
   ground: [box(130, TOP, 1150, BOTTOM)],
   walls: [
     // Dull blocks, so a ball that hits one doesn't bounce straight back onto a belt
-    { style: 'blocks', label: 'WORKSHOP', restitution: 0.35, fill: true, points: box(490, 138, 530, 430) },
-    { style: 'blocks', label: 'REINDEER', restitution: 0.35, fill: true, points: box(900, 320, 940, 612) },
+    { style: 'blocks', label: 'WORKSHOP', restitution: 0.2, fill: true, points: box(520, 138, 560, 430) },
+    { style: 'blocks', label: 'ELVES', restitution: 0.2, fill: true, points: box(900, 430, 940, 612) },
     // Walled everywhere except the ends of the belts
     { points: [[320, TOP], [130, TOP], [130, BOTTOM], [320, BOTTOM]] },
     { points: [[415, TOP], [725, TOP]] },
@@ -38,12 +38,12 @@ export const hole05: HoleDef = {
     { points: [[820, TOP], [1150, TOP], [1150, BOTTOM], [820, BOTTOM]] },
   ],
   zones: [
-    { kind: 'conveyor', poly: box(320, TOP, 415, BOTTOM), force: [0, -1200] },
-    { kind: 'conveyor', poly: box(725, TOP, 820, BOTTOM), force: [0, 1200] },
+    { kind: 'conveyor', poly: box(320, TOP, 415, BOTTOM), force: [0, -1000] },
+    { kind: 'conveyor', poly: box(725, TOP, 820, BOTTOM), force: [0, 1000] },
   ],
   bumpers: [
-    { pos: [610, 260], radius: 28, art: 'top' },
-    { pos: [625, 430], radius: 22, art: 'top' },
+    { pos: [650, 260], radius: 28, art: 'top' },
+    { pos: [655, 420], radius: 22, art: 'top' },
     { pos: [1030, 225], radius: 30, art: 'gear' },
   ],
   movers: [
