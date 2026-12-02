@@ -90,9 +90,10 @@ physics are built from the data automatically.
 
 The soundtrack is generated live by a small chiptune sequencer, with no audio files. Each song in
 `src/audio/songs.ts` is a short loop: a melody written as note names (`C5 E5:4 r G5`), a chord per bar, a
-bass style and drum patterns. The notation is documented at the top of that file. To try a change, edit a
-song and reload; to check its levels, run `(await import('/src/audio/music.ts')).measure('hole3', 10)` in
-the console.
+bass style and drum patterns. The map theme is a club remix of "The Twelve Days of Christmas" (Frederic
+Austin's 1909 melody), split into sections so the arrangement can go from intro to build to drop. The
+notation is documented at the top of that file. To try a change, edit a song and reload; to check its
+levels, run `(await import('/src/audio/music.ts')).measure('hole3', 10)` in the console.
 
 ### Tuning
 

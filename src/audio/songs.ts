@@ -4,17 +4,35 @@
  * Melodies: space-separated notes like `C5`, `F#4:4`, `Bb5:6`, rests `r` / `r:4`.
  *   The number after ":" is the length in 16th notes (default 2 = an 8th note).
  *   "|" is a bar line, for readability only. A 4/4 bar is 16 steps; a 3/4 bar is 12.
- * Chords: one per bar, space-separated; "F+G" splits a bar into two halves.
+ * Chords: one per bar, space-separated; "F+G" splits a bar into two halves; "r" is no chord.
  *   Supported: C, Cm, C7, Cmaj7, Cm7, Cdim, Csus4 (with # or b).
  * Drums: 16 characters per 4/4 bar (12 for 3/4): k kick, s snare, h hat, o open hat, j sleigh bells, . rest.
+ *   Also K club kick (ducks bass and chords), c clap, x crash. "/" layers patterns that play together.
  *   Give several patterns to vary bars; they cycle.
+ * Sections: an optional list of blocks (intro, build, drop...) that override drums, bass, arp and lead sound.
  *
- * Every melody is original. Two nods to public-domain carols:
+ * The map is a club remix of the carol "The Twelve Days of Christmas" (tune as published by Frederic Austin, 1909).
+ * The hole melodies are original, with two nods to public-domain carols:
  *   - The Black Hole opens with the shape of "God Rest Ye Merry, Gentlemen".
  *   - Chimney Network's countermelody borrows the four-note bell figure of "Shchedryk" ("Carol of the Bells").
  */
 
-export type BassStyle = 'octave' | 'root8' | 'walk' | 'gallop' | 'funk' | 'waltz';
+export type BassStyle = 'octave' | 'root8' | 'walk' | 'gallop' | 'funk' | 'waltz' | 'offbeat' | 'rolling' | 'hold' | 'none';
+export type ArpStyle = 'up' | 'updown' | 'stab' | 'club' | 'none';
+type Duty = 0.125 | 0.25 | 0.5;
+
+/** A stretch of bars with its own arrangement. Anything left out falls back to the song's setting. */
+export interface SectionDef {
+  bars: number;
+  drums?: string[];
+  bass?: BassStyle;
+  arp?: ArpStyle;
+  /** 'super' stacks detuned pulses for a big club lead. */
+  lead?: 'pulse' | 'super';
+  leadDuty?: Duty;
+  /** Build-up: a noise riser across the section, and drums that swell. */
+  build?: boolean;
+}
 
 export interface SongDef {
   bpm: number;
@@ -25,15 +43,17 @@ export interface SongDef {
   loop?: boolean;
   chords?: string;
   lead: string;
-  leadDuty?: 0.125 | 0.25 | 0.5;
-  /** A second melody on the other pulse channel (replaces arpeggios). */
+  leadDuty?: Duty;
+  /** A second melody on the other pulse channel (replaces arpeggios, unless the song has sections). */
   counter?: string;
-  counterDuty?: 0.125 | 0.25 | 0.5;
+  counterDuty?: Duty;
   /** A written bass line; otherwise `bass` generates one from the chords. */
   bassLine?: string;
   bass?: BassStyle;
-  arp?: 'up' | 'updown' | 'stab' | 'none';
+  arp?: ArpStyle;
   drums?: string[];
+  /** Must add up to the song's length in bars. */
+  sections?: SectionDef[];
   /** Dotted-8th echo on the melodies, for the spacey tracks. */
   echo?: boolean;
   volume?: number;
@@ -42,21 +62,84 @@ export interface SongDef {
 /** Repeat a drum pattern, swapping in a fill on the last bar. */
 const withFill = (main: string, fill: string, bars = 8): string[] => [...Array<string>(bars - 1).fill(main), fill];
 
+const rep = (token: string, times: number): string => Array<string>(times).fill(token).join(' ');
+
+// Building blocks for the map's remix of "The Twelve Days of Christmas" (in F).
+const DAY_OF = 'C5:4 F5 F5 F5:4 E5 F5'; // "[On the] first day of Christmas my"
+const TRUE_LOVE = 'G5 A5 Bb5 G5 A5:8'; // "true love sent to me"
+const PARTRIDGE = 'C6:4 D6 Bb5 A5 F5 G5:4'; // "partridge in a pear [tree]"
+const PARTRIDGE_LOW = 'A5:4 Bb5 G5 F5 C5 E5:4';
+const TREE_FILL = 'r:4 C6 A5 F5 C5 r:4';
+const RIFF = 'C6:3 C6:3 G5 A5 Bb5 G5:4'; // "twelve drummers drumming", squared into 4/4
+const RIFF_LOW = 'A5:3 A5:3 E5 F5 G5 E5:4';
+const KICK = 'K...K...K...K...';
+const CLAP = '....c.......c...';
+const OPEN = '..o...o...o...o.';
+const BELLS = 'j.......j.......';
+const DROP = `${KICK}/${CLAP}/${OPEN}/h.hhh.hhh.hhh.hh/${BELLS}`;
+
 export const SONGS = {
   // -------------------------------------------------------------------------
-  // The constellation map: the main theme. Bright, sleigh-belled, hummable.
+  // The constellation map: a club remix of "The Twelve Days of Christmas".
+  // Intro teases the countdown riff, days 1 and 3 are the verses, FIVE GOLD RINGS is the
+  // breakdown and build, and the drop is the whole twelfth day.
   map: {
-    bpm: 144,
-    chords: 'C C F C Dm G C+Am Dm+G   F C G Am F C Dm+G C',
+    bpm: 138,
+    chords: `
+      Dm Bb F C
+      F C+Dm Bb+C F
+      F C+Dm Gm C7 Bb+C Dm Bb+C F
+      Dm Bb+F F G
+      C C C C7+r
+      Dm Bb F C Dm Bb C F+G C F Bb C Bb+C Dm Bb+C F`,
     lead: `
-      E5 G5 C6:4 B5 G5 E5:4        | D5 E5 F5 E5 D5 C5 D5:4      | F5 A5 C6:4 A5 F5 C5:4      | E5:4 G5:4 E5 D5 C5:4
-      F5 F5 F5:4 A5 F5 D5:4        | G5 G5 G5:4 B5 G5 D5:4       | E5 G5 C6 B5 A5:4 E5:4      | F5:4 D5:4 G5:4 r:4
-      A5:4 G5 F5 A5:4 C6:4         | G5:6 E5:2 C5:4 E5:4         | D5 E5 F5 G5 A5 G5 F5 D5    | E5:4 C5:4 A4:8
-      F5 A5 C6 D6 C6:4 A5:4        | G5 E5 G5 C6:6 B5:4          | A5:4 F5:4 D5:4 B4:4        | C5:4 E5 G5 C6:4 r:4`,
+      ${RIFF} | ${RIFF} | ${RIFF} | C6:3 C6:3 G5 r:4 C5 C5
+      ${DAY_OF} | G5 A5 Bb5 G5 A5:6 Bb5 | ${PARTRIDGE} | F5:12 C5 C5
+      ${DAY_OF} | ${TRUE_LOVE} | C6:4 G5 A5 Bb5:8 | C6:4 G5 A5 Bb5:4 A5 Bb5 | ${PARTRIDGE} | F5:12 A5 Bb5 | ${PARTRIDGE} | F5:12 C5 C5
+      ${DAY_OF} | ${TRUE_LOVE} | C6:16 | D6:8 B5:8
+      C6:16 | ${rep('C6:4', 4)} | ${rep('C6', 8)} | ${rep('C6:1', 8)} r:8
+      ${RIFF} | ${RIFF} | ${RIFF} | ${RIFF}
+      ${RIFF} | ${RIFF} | C6:3 C6:3 G5 A5 Bb5 A5 Bb5 | C6:8 D6 B5:6
+      C6:16 | C6:3 Bb5:3 A5 G5 F5:6 | Bb5:6 D5:4 F5:6 | G5 F5 E5 D5 C5:4 A5 Bb5
+      ${PARTRIDGE} | F5:12 A5 Bb5 | ${PARTRIDGE} | F5:8 r:8`,
+    counter: `
+      ${rep('r:16', 4)}
+      ${rep('r:16', 4)}
+      r:16 | r:8 F5 A5 C6 F6 | r:16 | r:16 | ${PARTRIDGE_LOW} | ${TREE_FILL} | ${PARTRIDGE_LOW} | ${TREE_FILL}
+      r:16 | r:16 | A5:16 | B5:8 G5:8
+      G5:16 | ${rep('G5:4', 4)} | ${rep('G5', 8)} | ${rep('G5:1', 8)} r:8
+      ${rep('r:16', 4)}
+      ${RIFF_LOW} | ${RIFF_LOW} | G5:3 G5:3 E5 F5 G5 F5 G5 | A5:8 B5 G5:6
+      r:4 C5 E5 G5 C6 E6 G6 | A5:3 G5:3 F5 E5 C5:6 | D5:6 Bb4:4 D5:6 | E5 D5 C5 Bb4 G4:4 F5 G5
+      ${PARTRIDGE_LOW} | ${TREE_FILL} | ${PARTRIDGE_LOW} | r:4 C6 A5 F5 C5 A4 F4`,
     leadDuty: 0.25,
-    arp: 'updown',
-    bass: 'octave',
-    drums: withFill('k.h.s.hjk.h.s.hj', 'k.h.s.hjk.s.sssj', 16),
+    counterDuty: 0.125,
+    echo: true,
+    sections: [
+      // Intro: kick, bells, and the riff on a thin pulse
+      { bars: 4, arp: 'updown', bass: 'offbeat', leadDuty: 0.125, drums: withFill(`${KICK}/..j...j...j...j.`, `${KICK}/..j...j.s.s.ssss`, 4) },
+      // Day 1
+      { bars: 4, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${OPEN}`, `${KICK}/....c.......c.cc/${OPEN}`, 4) },
+      // Day 3: the full groove
+      { bars: 8, arp: 'club', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${OPEN}/${BELLS}`, `${KICK}/${CLAP}/${OPEN}/........s.s.ssss`) },
+      // Breakdown: the kick drops out
+      { bars: 4, arp: 'updown', bass: 'hold', leadDuty: 0.5, drums: ['x...j...j...j...', 'j...j...j...j...', 'x...j...j...j...', 'j...j...j...jjjj'] },
+      // Build on "rings": faster and faster, then half a bar with only the riser
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.5, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // The drop: day 12, all the way down to the pear tree
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        drums: [
+          `${DROP}/x...............`, DROP, DROP, DROP,
+          DROP, DROP, DROP, `${KICK}/${CLAP}/${OPEN}/........s.s.ssss`,
+          `${DROP}/x...............`, DROP, DROP, DROP,
+          DROP, DROP, DROP, `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
   // -------------------------------------------------------------------------
