@@ -31,6 +31,7 @@ export const CUP_DROP = 5000; // px/s² pull toward the cup center while over th
 export const LIP_CLIMB = 240; // outward speed (px/s) it costs to climb out over the lip
 export const LIP_BEND = 0.75; // radians a full-speed ball is knocked toward the hole by an off-center hit
 export const LIP_LOSS = 0.45; // share of speed the lip takes from a ball through the middle (grazes lose less)
+const LIP_REACH = CUP_RADIUS + BALL_RADIUS - 1; // a ball whose body overlaps the hole clips the lip on its way past
 const TELEPORT_RADIUS = 16;
 const BREAK_MIN_SPEED = 120;
 
@@ -142,6 +143,8 @@ export class CourseWorld {
   private slowTime = 0;
   private rollTime = 0;
   private overCupTime = 0;
+  /** The ball already clipped the lip on this pass over the hole. */
+  private lipClipped = false;
 
   constructor(hole: HoleDef) {
     this.hole = hole;
@@ -186,12 +189,14 @@ export class CourseWorld {
     this.slowTime = 0;
     this.rollTime = 0;
     this.overCupTime = 0;
+    this.lipClipped = false;
   }
 
   reset() {
     this.time = 0;
     this.rollTime = 0;
     this.overCupTime = 0;
+    this.lipClipped = false;
     this.teleportLock = null;
     this.slowTime = 0;
     for (const w of this.walls) {
@@ -308,9 +313,15 @@ export class CourseWorld {
    * Over-the-hole physics for one substep.
    * Returns 'in' when the ball has dropped, otherwise how hard it hit the lip (0 if it didn't).
    */
-  private cupRim(ball: Ball, wasOverCup: boolean, h: number): number | 'in' {
+  private cupRim(ball: Ball, wasOverCup: boolean, wasClosing: boolean, h: number): number | 'in' {
     const out = ball.pos.sub(this.cup);
     const d = out.magnitude;
+    if (this.lipClipped) {
+      // Hopping off the lip: it's clear of the hole until it lands beyond it.
+      this.overCupTime = 0;
+      if (d > LIP_REACH) this.lipClipped = false;
+      return 0;
+    }
     if (d < CUP_RADIUS) {
       // Over the hole: it's falling, and it gets tipped toward the middle.
       this.overCupTime += h;
@@ -319,13 +330,14 @@ export class CourseWorld {
       return 0;
     }
     this.overCupTime = 0;
-    if (!wasOverCup) return 0;
+    if (!wasOverCup) return this.clipLip(ball, out, d, wasClosing);
     // Crossing back over the rim: it has to climb the lip.
     const n = out.scale(1 / d);
     const vn = ball.vel.dot(n);
     const vt = ball.vel.sub(n.scale(vn));
     if (vn > LIP_CLIMB) {
       ball.vel = vt.scale(0.95).add(n.scale(Math.sqrt(vn * vn - LIP_CLIMB * LIP_CLIMB)));
+      this.lipClipped = true;
       // Which side of the hole it passed on: -1..1 across the cup, 0 through the middle.
       const speed = ball.vel.magnitude;
       const side = (ball.vel.x * -out.y - ball.vel.y * -out.x) / (speed * CUP_RADIUS);
@@ -341,6 +353,22 @@ export class CourseWorld {
       ball.vel = vt.scale(0.85).sub(n.scale(Math.max(0, vn) * 0.4));
     }
     return Math.max(vn, 1);
+  }
+
+  /**
+   * A fast ball passing beside the hole, close enough that its body hangs over the edge, catches
+   * the lip at its closest point: the deeper the overlap, the more it bends toward the hole.
+   */
+  private clipLip(ball: Ball, out: Vector, d: number, wasClosing: boolean): number {
+    if (d >= LIP_REACH || !wasClosing || out.dot(ball.vel) < 0) return 0;
+    const speed = ball.vel.magnitude;
+    if (speed < 350) return 0;
+    const fast = Math.min(1, (speed - 250) / 250);
+    this.lipClipped = true;
+    const overlap = (LIP_REACH - d) / (LIP_REACH - CUP_RADIUS);
+    const side = Math.sign(ball.vel.x * -out.y - ball.vel.y * -out.x);
+    ball.vel = ball.vel.rotate(side * fast * (0.12 + 0.55 * overlap)).scale(1 - fast * (0.08 + 0.3 * overlap));
+    return speed * (0.4 + 0.6 * overlap);
   }
 
   step(ball: Ball, dt: number): WorldEvent[] {
@@ -361,8 +389,9 @@ export class CourseWorld {
 
     for (let s = 0; s < steps; s++) {
       const wasOverCup = ball.pos.distance(this.cup) < CUP_RADIUS;
+      const wasClosing = ball.pos.sub(this.cup).dot(ball.vel) < 0;
       ball.pos = ball.pos.add(ball.vel.scale(h));
-      const rim = this.cupRim(ball, wasOverCup, h);
+      const rim = this.cupRim(ball, wasOverCup, wasClosing, h);
       if (rim === 'in') {
         events.push({ type: 'sink' });
         return events;

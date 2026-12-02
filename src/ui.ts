@@ -34,8 +34,16 @@ export function makeButton(label: string, x: number, y: number, w: number, h: nu
   const hover = button(label, w, h, true, primary);
   el.graphics.use(normal);
   el.on('pointerenter', () => el.graphics.use(hover));
-  el.on('pointerleave', () => el.graphics.use(normal));
+  // Only a press that began here counts, so letting go of an aim over a button doesn't click it.
+  let pressed = false;
+  el.on('pointerdown', () => (pressed = true));
+  el.on('pointerleave', () => {
+    pressed = false;
+    el.graphics.use(normal);
+  });
   el.on('pointerup', () => {
+    if (!pressed) return;
+    pressed = false;
     sfx.click();
     onClick();
   });
