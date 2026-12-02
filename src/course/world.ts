@@ -24,10 +24,13 @@ const CUP_PULL = 900;
 // Rolling over the hole works like real golf: while the ball's center is over the hole it is
 // falling. Stay over it long enough (slow, or through the middle) and it drops in; skim across
 // fast and it clips the far lip, which bends its path and slows it. Slow lips rattle back in.
+// No ball is too fast to notice: the faster it goes, the more of LIP_BEND the lip adds.
 const CUP_FALL_GRAVITY = 3000; // px/s²
 const CUP_FALL_DEPTH = 6.5; // px fallen before it's in (about 0.6 x ball radius)
 export const CUP_DROP = 5000; // px/s² pull toward the cup center while over the hole (bends grazes)
 export const LIP_CLIMB = 240; // outward speed (px/s) it costs to climb out over the lip
+export const LIP_BEND = 0.75; // radians a full-speed ball is knocked toward the hole by an off-center hit
+export const LIP_LOSS = 0.45; // share of speed the lip takes from a ball through the middle (grazes lose less)
 const TELEPORT_RADIUS = 16;
 const BREAK_MIN_SPEED = 120;
 
@@ -323,6 +326,15 @@ export class CourseWorld {
     const vt = ball.vel.sub(n.scale(vn));
     if (vn > LIP_CLIMB) {
       ball.vel = vt.scale(0.95).add(n.scale(Math.sqrt(vn * vn - LIP_CLIMB * LIP_CLIMB)));
+      // Which side of the hole it passed on: -1..1 across the cup, 0 through the middle.
+      const speed = ball.vel.magnitude;
+      const side = (ball.vel.x * -out.y - ball.vel.y * -out.x) / (speed * CUP_RADIUS);
+      const depth = Math.sqrt(Math.max(0, 1 - side * side)); // how squarely it crossed
+      const fast = Math.min(1, Math.max(0, (speed - 350) / 350));
+      const offCenter = Math.max(-1, Math.min(1, side * 2.2));
+      ball.vel = ball.vel
+        .rotate(LIP_BEND * fast * offCenter * (0.4 + 0.6 * depth))
+        .scale(1 - LIP_LOSS * (0.4 + 0.6 * depth));
     } else {
       // Not enough to get out: it knocks off the far lip and rattles back in.
       ball.pos = this.cup.add(n.scale(CUP_RADIUS - 0.5));

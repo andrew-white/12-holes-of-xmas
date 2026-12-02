@@ -20,6 +20,13 @@ function tracePolygon(ctx: CanvasRenderingContext2D, pts: Point[], closed = true
   if (closed) ctx.closePath();
 }
 
+/** Darken (f < 0) or lighten (f > 0) a "#rrggbb" color. */
+function shade(hex: string, f: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (c: number) => Math.round(f < 0 ? c * (1 + f) : c + (255 - c) * f);
+  return `rgb(${mix(n >> 16)}, ${mix((n >> 8) & 255)}, ${mix(n & 255)})`;
+}
+
 /** Seeded RNG so procedural details are identical every load. */
 export function mulberry32(seed: number) {
   return () => {
@@ -54,7 +61,7 @@ function bounds(pts: Point[], pad: number) {
 // Backgrounds and course
 // ---------------------------------------------------------------------------
 
-export function starfield(seed = 7): ex.Canvas {
+export function nebulae(seed: number): ex.Canvas {
   return new ex.Canvas({
     width: VIEW_W,
     height: VIEW_H,
@@ -80,18 +87,47 @@ export function starfield(seed = 7): ex.Canvas {
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, VIEW_W, VIEW_H);
       }
+    },
+  });
+}
 
-      for (let i = 0; i < 260; i++) {
-        const x = rand() * VIEW_W;
+/** One screen-sized, see-through layer of stars. */
+export function starLayer(seed: number, count: number, size: number, alpha: number): ex.Canvas {
+  return new ex.Canvas({
+    width: VIEW_W,
+    height: VIEW_H,
+    cache: true,
+    draw: (ctx) => {
+      const rand = mulberry32(seed);
+      for (let i = 0; i < count; i++) {
+        // Stay clear of the side edges so the layer tiles without cut-off stars.
+        const x = 4 + rand() * (VIEW_W - 8);
         const y = rand() * VIEW_H;
-        const r = rand() < 0.92 ? rand() * 1.2 + 0.3 : rand() * 1.6 + 1.2;
-        ctx.globalAlpha = 0.4 + rand() * 0.6;
+        ctx.globalAlpha = alpha * (0.5 + rand() * 0.5);
         ctx.fillStyle = rand() < 0.15 ? '#ffe9a8' : '#ffffff';
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, TAU);
+        ctx.arc(x, y, size * (0.5 + rand() * 0.5), 0, TAU);
         ctx.fill();
       }
-      ctx.globalAlpha = 1;
+    },
+  });
+}
+
+/** A bright four-pointed star for twinkling. */
+export function sparkle(): ex.Canvas {
+  return new ex.Canvas({
+    width: 24,
+    height: 24,
+    cache: true,
+    draw: (ctx) => {
+      const g = ctx.createRadialGradient(12, 12, 0, 12, 12, 11);
+      g.addColorStop(0, 'rgba(255, 244, 214, 0.55)');
+      g.addColorStop(1, 'rgba(255, 244, 214, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 24, 24);
+      ctx.fillStyle = '#fffaf0';
+      star(ctx, 12, 12, 11, 1.8, 4);
+      ctx.fill();
     },
   });
 }
@@ -177,6 +213,56 @@ function drawPattern(ctx: CanvasRenderingContext2D, theme: PlanetTheme, w: numbe
   }
 }
 
+/** How tall walls stand, in px. Their side faces are drawn this far below the top. */
+const WALL_HEIGHT = 9;
+/** How thick the floating slab of ground looks. */
+const SLAB_DEPTH = 20;
+/** Where shadows fall, relative to the object: the light comes from the upper left. */
+const SHADOW_X = 8;
+const SHADOW_Y = 12;
+
+function perimeter(pts: Point[], closed: boolean) {
+  let sum = 0;
+  for (let i = 0; i < pts.length - (closed ? 0 : 1); i++) {
+    const [ax, ay] = pts[i];
+    const [bx, by] = pts[(i + 1) % pts.length];
+    sum += Math.hypot(bx - ax, by - ay);
+  }
+  return sum;
+}
+
+const wallWidth = (style: WallStyle) => (style === 'gingerbread' ? 20 : 14);
+
+/**
+ * Draw only the blurred shadow of whatever `paint` draws. (Canvas `filter: blur` doesn't work in
+ * every Safari, so the real shape is painted far off-screen and only its shadow lands here.)
+ */
+function softShadow(ctx: CanvasRenderingContext2D, dx: number, dy: number, blur: number, alpha: number, paint: () => void) {
+  const away = 5000;
+  ctx.save();
+  ctx.shadowColor = `rgba(10, 6, 24, ${alpha})`;
+  ctx.shadowBlur = blur;
+  ctx.shadowOffsetX = away + dx;
+  ctx.shadowOffsetY = dy;
+  ctx.translate(-away, 0);
+  ctx.strokeStyle = ctx.fillStyle = '#000';
+  paint();
+  ctx.restore();
+}
+
+/** A wall's soft shadow on the ground. */
+function drawWallShadow(ctx: CanvasRenderingContext2D, pts: Point[], closed: boolean, fill: boolean, style: WallStyle) {
+  softShadow(ctx, SHADOW_X, SHADOW_Y, 10, style === 'glass' ? 0.15 : 0.36, () => {
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = wallWidth(style);
+    tracePolygon(ctx, pts, closed);
+    ctx.stroke();
+    if (fill) ctx.fill();
+  });
+}
+
+/** A raised wall: side faces extruded downward, then a lit top. */
 function drawWall(
   ctx: CanvasRenderingContext2D,
   pts: Point[],
@@ -188,61 +274,106 @@ function drawWall(
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = closed ? 'butt' : 'round';
-  tracePolygon(ctx, pts, closed);
-  switch (style) {
-    case 'candy':
-      if (fill) {
-        ctx.fillStyle = theme.wallA;
-        ctx.fill();
-      }
-      ctx.lineWidth = 14;
-      ctx.strokeStyle = theme.wallA;
-      ctx.stroke();
-      ctx.setLineDash([12, 12]);
-      ctx.strokeStyle = theme.wallB;
-      ctx.stroke();
-      break;
-    case 'ribbon':
-      if (fill) {
-        ctx.fillStyle = '#e8b730';
-        ctx.fill();
-      }
-      ctx.lineWidth = 14;
-      ctx.strokeStyle = '#b8860b';
-      ctx.stroke();
-      ctx.lineWidth = 10;
-      ctx.strokeStyle = '#ffd34d';
-      ctx.stroke();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#fff4c2';
-      ctx.stroke();
-      break;
-    case 'glass':
-      ctx.lineWidth = 12;
-      ctx.strokeStyle = 'rgba(190, 225, 255, 0.55)';
-      ctx.stroke();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.stroke();
-      break;
-    case 'gingerbread':
-      // Light cookie with a dark outline and white icing, so it reads on any surface.
-      ctx.lineWidth = 20;
-      ctx.strokeStyle = '#4a2710';
-      ctx.stroke();
-      if (fill) {
-        ctx.fillStyle = '#e0a463';
-        ctx.fill();
-      }
-      ctx.lineWidth = 15;
-      ctx.strokeStyle = '#e0a463';
-      ctx.stroke();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#ffffff';
-      ctx.setLineDash([7, 5]);
-      ctx.stroke();
-      break;
+
+  const width = wallWidth(style);
+  // Whole stripes only, so the pattern meets itself cleanly where a loop closes.
+  const length = perimeter(pts, closed);
+  const dash = length / (2 * Math.max(1, Math.round(length / 24)));
+
+  /** One slice of the wall; `dark` shades the side faces. */
+  const layer = (dark: number) => {
+    tracePolygon(ctx, pts, closed);
+    ctx.setLineDash([]);
+    switch (style) {
+      case 'candy':
+        if (fill) {
+          ctx.fillStyle = shade(theme.wallA, dark);
+          ctx.fill();
+        }
+        ctx.lineWidth = width;
+        ctx.strokeStyle = shade(theme.wallA, dark);
+        ctx.stroke();
+        ctx.save();
+        ctx.lineCap = 'butt'; // round caps would swell the stripes until they merge
+        ctx.setLineDash([dash, dash]);
+        ctx.strokeStyle = shade(theme.wallB, dark);
+        ctx.stroke();
+        ctx.restore();
+        break;
+      case 'ribbon':
+        if (fill) {
+          ctx.fillStyle = shade('#e8b730', dark);
+          ctx.fill();
+        }
+        ctx.lineWidth = width;
+        ctx.strokeStyle = shade('#ffd34d', dark);
+        ctx.stroke();
+        break;
+      case 'glass':
+        ctx.lineWidth = 12;
+        ctx.strokeStyle = 'rgba(190, 225, 255, 0.55)';
+        ctx.stroke();
+        break;
+      case 'gingerbread':
+        if (fill) {
+          ctx.fillStyle = shade('#e0a463', dark);
+          ctx.fill();
+        }
+        ctx.lineWidth = width;
+        ctx.strokeStyle = shade('#e0a463', dark);
+        ctx.stroke();
+        break;
+    }
+    ctx.setLineDash([]);
+  };
+
+  if (style === 'glass') {
+    layer(0);
+  } else {
+    for (let dy = WALL_HEIGHT; dy > 0; dy--) {
+      ctx.save();
+      ctx.translate(0, dy);
+      layer(-0.62 + 0.2 * (1 - dy / WALL_HEIGHT));
+      ctx.restore();
+    }
+    // A thin dark edge, so the top separates from the face and the ground.
+    tracePolygon(ctx, pts, closed);
+    ctx.lineWidth = width + 2;
+    ctx.strokeStyle = 'rgba(20, 8, 24, 0.5)';
+    ctx.stroke();
+    layer(0);
   }
+
+  if (fill && style !== 'glass') {
+    // Light across a solid block's top.
+    const b = bounds(pts, 0);
+    const g = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y + b.h);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.35)');
+    g.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+    g.addColorStop(1, 'rgba(20, 5, 50, 0.28)');
+    tracePolygon(ctx, pts);
+    ctx.fillStyle = g;
+    ctx.fill();
+  }
+
+  // Rounded top: shade the lower-right side of the tube, light the upper-left.
+  ctx.lineCap = 'round';
+  const sheen = (offset: number, lineWidth: number, color: string) => {
+    ctx.save();
+    ctx.translate(offset, offset);
+    tracePolygon(ctx, pts, closed);
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.restore();
+  };
+  if (style !== 'glass') sheen(width * 0.22, width * 0.4, 'rgba(30, 5, 30, 0.2)');
+  if (style === 'gingerbread') {
+    ctx.setLineDash([7, 5]);
+    sheen(0, 3, '#ffffff');
+    ctx.setLineDash([]);
+  }
+  sheen(-width * 0.17, 3, style === 'glass' ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.55)');
   ctx.restore();
 }
 
@@ -404,6 +535,40 @@ function drawChimney(ctx: CanvasRenderingContext2D, x: number, y: number, color:
   ctx.restore();
 }
 
+/** Soft round shadow baked into the ground under a fixed obstacle. */
+function drawDropShadow(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number) {
+  softShadow(ctx, SHADOW_X, SHADOW_Y, 10, 0.42, () => {
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, TAU);
+    ctx.fill();
+  });
+}
+
+/** Soft shadow for something that moves; a capsule when `halfLength` is given. Place it with `shadowOffset`. */
+export function shadow(radius: number, halfLength = 0): ex.Canvas {
+  const pad = 8;
+  const w = Math.ceil((radius + halfLength + pad) * 2);
+  const h = Math.ceil((radius + pad) * 2);
+  return new ex.Canvas({
+    width: w,
+    height: h,
+    cache: true,
+    draw: (ctx) => {
+      softShadow(ctx, 0, 0, Math.min(8, radius * 0.5), 0.42, () => {
+        ctx.beginPath();
+        ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, radius);
+        ctx.fill();
+      });
+    },
+  });
+}
+
+/** How far below and right of an object its shadow falls, for objects of a given radius. */
+export function shadowOffset(radius: number): ex.Vector {
+  const k = Math.min(1, radius / 20);
+  return ex.vec(SHADOW_X * k, SHADOW_Y * k);
+}
+
 export function course(hole: HoleDef): ex.Canvas {
   const { theme } = hole;
   return new ex.Canvas({
@@ -437,19 +602,27 @@ export function course(hole: HoleDef): ex.Canvas {
         ctx.fill();
         ctx.restore();
 
+        if (hole.decor !== 'snowglobe') {
+          // The slab's underside: the ground is a chunk of planet floating in space.
+          ctx.lineWidth = hole.enclose === false ? 1 : 14;
+          for (let dy = SLAB_DEPTH; dy > 0; dy--) {
+            ctx.save();
+            ctx.translate(0, dy);
+            tracePolygon(ctx, poly);
+            ctx.fillStyle = ctx.strokeStyle = shade(theme.surface, -0.28 - 0.4 * (dy / SLAB_DEPTH));
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+          tracePolygon(ctx, poly);
+          ctx.fillStyle = theme.surface;
+          ctx.fill();
+        }
+
         ctx.save();
         tracePolygon(ctx, poly);
         ctx.clip();
         drawPattern(ctx, theme, VIEW_W, VIEW_H, hole.id * 100 + gi);
-        if (hole.enclose !== false) {
-          // Inner shadow along the walls for depth.
-          tracePolygon(ctx, poly);
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-          ctx.shadowBlur = 18;
-          ctx.lineWidth = 6;
-          ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
-          ctx.stroke();
-        }
         ctx.restore();
 
         if (hole.enclose === false) {
@@ -468,11 +641,38 @@ export function course(hole: HoleDef): ex.Canvas {
 
       for (const [i, z] of (hole.zones ?? []).entries()) drawZone(ctx, z, hole.id * 7 + i);
 
-      if (hole.enclose !== false) {
-        for (const poly of hole.ground) drawWall(ctx, poly, true, false, hole.decor === 'snowglobe' ? 'glass' : 'candy', theme);
+      const edgeStyle: WallStyle = hole.decor === 'snowglobe' ? 'glass' : 'candy';
+      const fixedWalls = (hole.walls ?? []).filter((w) => !w.breakable); // breakable walls are their own actors
+      for (const poly of hole.ground) {
+        ctx.save();
+        tracePolygon(ctx, poly);
+        ctx.clip();
+
+        // Light across the surface, from the upper left.
+        const b = bounds(poly, 0);
+        const reach = Math.hypot(b.w, b.h);
+        const light = ctx.createRadialGradient(b.x + b.w * 0.2, b.y, 0, b.x + b.w * 0.2, b.y, reach);
+        light.addColorStop(0, 'rgba(255, 250, 235, 0.22)');
+        light.addColorStop(0.35, 'rgba(255, 250, 235, 0)');
+        light.addColorStop(0.5, 'rgba(12, 6, 40, 0)');
+        light.addColorStop(1, 'rgba(12, 6, 40, 0.34)');
+        ctx.fillStyle = light;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+
+        // Shadows of everything that stays put.
+        if (hole.enclose !== false) drawWallShadow(ctx, poly, true, false, edgeStyle);
+        for (const w of fixedWalls) drawWallShadow(ctx, w.points, !!(w.closed || w.fill), !!w.fill, w.style ?? 'candy');
+        for (const bumper of hole.bumpers ?? []) drawDropShadow(ctx, bumper.pos[0], bumper.pos[1], bumper.radius);
+        for (const t of hole.teleporters ?? []) {
+          for (const [x, y] of [t.a, t.b]) drawDropShadow(ctx, x, y, 22);
+        }
+        ctx.restore();
       }
-      for (const w of hole.walls ?? []) {
-        if (w.breakable) continue; // breakable walls are their own actors
+
+      if (hole.enclose !== false) {
+        for (const poly of hole.ground) drawWall(ctx, poly, true, false, edgeStyle, theme);
+      }
+      for (const w of fixedWalls) {
         drawWall(ctx, w.points, !!(w.closed || w.fill), !!w.fill, w.style ?? 'candy', theme);
       }
 
@@ -500,7 +700,10 @@ export function polygonPiece(
 }
 
 export function breakableWall(pts: Point[], closed: boolean, fill: boolean, theme: PlanetTheme) {
-  return polygonPiece(pts, 12, (ctx, local) => drawWall(ctx, local, closed, fill, 'gingerbread', theme));
+  return polygonPiece(pts, 32, (ctx, local) => {
+    drawWallShadow(ctx, local, closed, fill, 'gingerbread');
+    drawWall(ctx, local, closed, fill, 'gingerbread', theme);
+  });
 }
 
 export function bridge(pts: Point[]) {
@@ -575,6 +778,18 @@ export function ornament(radius: number, color = '#d62839'): ex.Canvas {
   });
 }
 
+/** Shade a disc like a dome lit from the upper left. */
+function drawDome(ctx: CanvasRenderingContext2D, c: number, radius: number) {
+  const g = ctx.createRadialGradient(c - radius * 0.35, c - radius * 0.4, radius * 0.1, c, c, radius);
+  g.addColorStop(0, 'rgba(255, 255, 255, 0.35)');
+  g.addColorStop(0.5, 'rgba(40, 0, 30, 0)');
+  g.addColorStop(1, 'rgba(40, 0, 30, 0.42)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(c, c, radius, 0, TAU);
+  ctx.fill();
+}
+
 export function peppermint(radius: number): ex.Canvas {
   const size = Math.ceil(radius * 2 + 8);
   const c = size / 2;
@@ -600,6 +815,7 @@ export function peppermint(radius: number): ex.Canvas {
         ctx.quadraticCurveTo(c + Math.cos(a1 + 0.5) * radius * 0.6, c + Math.sin(a1 + 0.5) * radius * 0.6, c, c);
         ctx.fill();
       }
+      drawDome(ctx, c, radius);
       ctx.strokeStyle = '#a01020';
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -632,6 +848,7 @@ export function gumdrop(radius: number, seed: number): ex.Canvas {
       ctx.beginPath();
       ctx.arc(c, c, radius, 0, TAU);
       ctx.fill();
+      drawDome(ctx, c, radius);
       ctx.fillStyle = 'rgba(255,255,255,0.7)';
       const rand = mulberry32(seed + 3);
       for (let i = 0; i < radius; i++) {

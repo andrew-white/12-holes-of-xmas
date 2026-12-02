@@ -7,6 +7,7 @@ import { BALL_RADIUS, CUP_RADIUS, CourseWorld, type WorldEvent, noRestRadius, pu
 import type { HoleDef } from '../holes/types';
 import type { Ball } from '../physics';
 import { loadProgress, recordScore } from '../progress';
+import { addStarfield } from '../starfield';
 import { DIM_TEXT, GOLD, floatText, makeButton, screenText, text } from '../ui';
 
 // ---- Feel ------------------------------------------------------------------
@@ -46,6 +47,8 @@ export class HoleScene extends ex.Scene {
   private aimActor!: ex.Actor;
   private bumperActors: ex.Actor[] = [];
   private moverActors: ex.Actor[] = [];
+  private moverShadows: ex.Actor[] = [];
+  private ballShadow!: ex.Actor;
   private breakableActors = new Map<number, ex.Actor>();
   private bridgeActors: ex.Actor[] = [];
   private aim = { dir: ex.vec(1, 0), power: 0 };
@@ -85,9 +88,7 @@ export class HoleScene extends ex.Scene {
     const hole = this.hole;
     const world = this.course;
 
-    const bg = new ex.Actor({ pos: ex.vec(0, 0), anchor: ex.vec(0, 0), z: -10 });
-    bg.graphics.use(art.starfield(hole.id * 31));
-    this.add(bg);
+    addStarfield(this, hole.id * 31);
 
     const courseActor = new ex.Actor({ pos: ex.vec(0, 0), anchor: ex.vec(0, 0), z: 0 });
     courseActor.graphics.use(art.course(hole));
@@ -154,6 +155,12 @@ export class HoleScene extends ex.Scene {
       this.add(a);
       return a;
     });
+    this.moverShadows = (hole.movers ?? []).map((m) => {
+      const s = new ex.Actor({ z: 2.5 });
+      s.graphics.use(art.shadow(m.shape.radius, m.shape.kind === 'capsule' ? m.shape.halfLength : 0));
+      this.add(s);
+      return s;
+    });
 
     // Cup + flag
     const cupActor = new ex.Actor({ pos: world.cup, z: 1 });
@@ -167,6 +174,9 @@ export class HoleScene extends ex.Scene {
 
     // Ball, elf, aim guide
     this.ball = { pos: v(hole.tee), vel: ex.vec(0, 0), radius: BALL_RADIUS };
+    this.ballShadow = new ex.Actor({ pos: this.ball.pos, z: 2.4 });
+    this.ballShadow.graphics.use(art.shadow(BALL_RADIUS));
+    this.add(this.ballShadow);
     this.ballActor = new ex.Actor({ pos: this.ball.pos, z: 5 });
     this.ballActor.graphics.use(art.ornament(BALL_RADIUS));
     this.add(this.ballActor);
@@ -335,6 +345,8 @@ export class HoleScene extends ex.Scene {
       const a = this.moverActors[i];
       a.pos = world.poses[i].pos;
       if (m.shape.kind === 'capsule') a.rotation = world.poses[i].angle;
+      this.moverShadows[i].pos = a.pos.add(art.shadowOffset(m.shape.radius));
+      this.moverShadows[i].rotation = m.shape.kind === 'capsule' ? a.rotation : 0;
     });
     this.bridgeActors.forEach((a, i) => {
       const on = world.bridgeActive(i);
@@ -351,6 +363,10 @@ export class HoleScene extends ex.Scene {
 
     // Ball
     if (this.state !== 'sunk' && this.state !== 'lost') this.ballActor.pos = this.ball.pos;
+
+    this.ballShadow.pos = this.ballActor.pos.add(art.shadowOffset(BALL_RADIUS));
+    this.ballShadow.scale = this.ballActor.scale;
+    this.ballShadow.graphics.opacity = this.ballActor.graphics.opacity;
 
     // Aim guide
     this.aimActor.pos = this.ball.pos;
@@ -377,6 +393,12 @@ export class HoleScene extends ex.Scene {
           break;
         case 'lip':
           sfx.lip(e.speed);
+          if (e.speed > 350) {
+            // Hop off the lip
+            this.ballActor.actions.clearActions();
+            this.ballActor.scale = ex.vec(1.35, 1.35);
+            this.ballActor.actions.scaleTo({ scale: ex.vec(1, 1), duration: 220 });
+          }
           break;
         case 'bumper': {
           sfx.bumper();

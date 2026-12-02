@@ -1,4 +1,4 @@
-import { hole01 } from './hole01-candy-cane-moon';
+import { hole01 } from './hole01-up-on-the-moontop';
 import { hole02 } from './hole02-frostbite-outpost';
 import { hole03 } from './hole03-wrapping-paper-world';
 import { hole04 } from './hole04-gingerbread-planet';

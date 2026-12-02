@@ -20,7 +20,7 @@ light all twelve and the star on top shines.
 
 | # | Planet | Mechanic | Par |
 |---|---|---|---|
-| 1 | Candy Cane Moon | Walls and bumpers (tutorial) | 3 |
+| 1 | Up on the Moontop | Walls and bumpers (tutorial) | 3 |
 | 2 | Frostbite Outpost (ice planet) | Low friction; snowdrift zones that brake | 3 |
 | 3 | Wrapping Paper World | Bouncy ribbon walls, sticky tape zones, *teaser gravity well* | 3 |
 | 4 | Gingerbread Planet | Breakable walls | 3 |
@@ -51,6 +51,7 @@ light all twelve and the star on top shines.
 | Procedural art | `src/art/draw.ts` |
 | Hole gameplay, HUD, elf | `src/scenes/HoleScene.ts` |
 | Constellation map | `src/scenes/MapScene.ts` |
+| Drifting, twinkling star background | `src/starfield.ts` |
 | Save data | `src/progress.ts` |
 | Sound effects (synthesized) | `src/audio/sfx.ts` |
 | Music: chiptune sequencer + songs | `src/audio/music.ts`, `src/audio/songs.ts` |

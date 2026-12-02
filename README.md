@@ -13,7 +13,7 @@ both **Christmas** and **outer space** themed.
   (green is gentle, red is full strength).
 - Fewest strokes wins. Each hole has a par, and your best score is saved in the browser. **Start over** on
   the map clears it.
-- Like a real cup, a slow ball drops in, but a fast one can skim over the hole and gets knocked off line by the lip.
+- Like a real cup, a slow ball drops in, but a fast one hops off the far lip, which knocks it off line and slows it down.
 - Falling off into space, or into the black hole, shatters your ornament: **+1 stroke** and you replay from
   where you last stopped.
 
@@ -30,7 +30,7 @@ Each planet brings its own physics, with a Christmas skin on top:
 
 | # | Planet | What's new |
 |---|---|---|
-| 1 | Candy Cane Moon | Walls and peppermint bumpers |
+| 1 | Up on the Moontop | Walls and peppermint bumpers |
 | 2 | Frostbite Outpost | Ice: almost no friction; snowdrifts as brakes |
 | 3 | Wrapping Paper World | Bouncy ribbon walls, sticky tape, a first gravity well |
 | 4 | Gingerbread Planet | Walls that crumble after a few hits |
@@ -71,6 +71,7 @@ src/
   physics.ts           Ball collision and friction math
   scenes/MapScene.ts   The constellation tree (level select)
   scenes/HoleScene.ts  Playing a hole: input, HUD, elf, effects
+  starfield.ts         Drifting, twinkling star background
   art/draw.ts          All graphics, drawn in code (no image files)
   audio/sfx.ts         Sound effects, synthesized with Web Audio (no audio files)
   audio/music.ts       Chiptune sequencer: pulse/triangle/noise channels, like an NES

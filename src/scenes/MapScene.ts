@@ -4,6 +4,7 @@ import { music } from '../audio/music';
 import { isMuted, sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
 import { clearProgress, completedCount, isUnlocked, loadProgress, setDevUnlockAll } from '../progress';
+import { addStarfield } from '../starfield';
 import { DIM_TEXT, GOLD, makeButton, screenText, text } from '../ui';
 import { type MapActivation, fade } from './HoleScene';
 
@@ -40,9 +41,7 @@ export class MapScene extends ex.Scene {
   }
 
   override onInitialize(): void {
-    const bg = new ex.Actor({ pos: ex.vec(0, 0), anchor: ex.vec(0, 0), z: -10 });
-    bg.graphics.use(art.starfield(2025));
-    this.add(bg);
+    addStarfield(this, 2025);
 
     // Title
     this.add(screenText(text('The Twelve Holes', 44, ex.Color.White, ex.TextAlign.Left, true), 40, 34, 50));

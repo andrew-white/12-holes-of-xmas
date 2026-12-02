@@ -12,7 +12,8 @@
  * Sections: an optional list of blocks (intro, build, drop...) that override drums, bass, arp and lead sound.
  *
  * The map is a club remix of the carol "The Twelve Days of Christmas" (tune as published by Frederic Austin, 1909).
- * The hole melodies are original, with two nods to public-domain carols:
+ * Hole 1 is a club remix of "Up on the Housetop" (Benjamin Hanby, 1864).
+ * The other hole melodies are original, with two nods to public-domain carols:
  *   - The Black Hole opens with the shape of "God Rest Ye Merry, Gentlemen".
  *   - Chimney Network's countermelody borrows the four-note bell figure of "Shchedryk" ("Carol of the Bells").
  */
@@ -77,6 +78,17 @@ const CLAP = '....c.......c...';
 const OPEN = '..o...o...o...o.';
 const BELLS = 'j.......j.......';
 const DROP = `${KICK}/${CLAP}/${OPEN}/h.hhh.hhh.hhh.hh/${BELLS}`;
+
+// Building blocks for hole 1's remix of "Up on the Housetop" (in D).
+const HOUSETOP = 'A5:4 A5 B5 A5:4 F#5 E5';
+const HOUSETOP_END = 'A5:4 A5 B5 A5:4 F#5 F#5 | E5:4 A5:4 D5:8';
+const HOUSETOP_FILLS = `
+  r:16 | r:8 D6 A5 F#5 D5 | r:16 | r:8 C#6 A5 E5 C#5
+  r:16 | r:8 D6 A5 F#5 D5 | r:16 | r:8 F#5 A5 D6:4`;
+const HO_HO_FILLS = `
+  r:8 B5 D6 B5 G5 | r:8 A5 F#5 D5 F#5 | r:8 C#6 A5 E5 G5 | r:16
+  r:16 | B4:4 C#5:4 D5:8 | r:16 | r:8 F#5 A5 D6:4`;
+const CLICKS = 'K...K...K......./c...c...c......./............s.ss';
 
 export const SONGS = {
   // -------------------------------------------------------------------------
@@ -143,17 +155,61 @@ export const SONGS = {
   },
 
   // -------------------------------------------------------------------------
-  // 1 Candy Cane Moon: bouncy, sugary, first-level energy.
+  // 1 Up on the Moontop: a club remix of "Up on the Housetop".
+  // Verse, "ho ho ho" call and response, a short build, then both again as the drop.
   hole1: {
-    bpm: 150,
-    chords: 'F Bb C F Dm Bb Gm+C F',
+    bpm: 142,
+    chords: `
+      D Bm G+D A D Bm G+D A+D
+      G D A Bm D G D+Bm A+D
+      Bm G A A+r
+      Bm G D A Bm G G+D A+D
+      G D A Bm D G D+Bm A+D`,
     lead: `
-      C5 F5 A5 C6 A5:4 F5:4      | D6 C6 Bb5 A5 G5:4 F5:4     | E5 G5 C6 E6 D6:4 C6:4      | A5:6 G5:2 F5:8
-      D5 F5 A5 D6 C6:4 A5:4      | Bb5 A5 G5 F5 D5:4 F5:4     | G5:4 Bb5:4 C6:4 E5:4       | F5:4 A5 C6 F6:4 r:4`,
+      ${HOUSETOP} | D5:4 F#5:4 A5:8 | B5:4 B5:4 A5:4 F#5:4 | E5:4 A5:4 A5:8
+      ${HOUSETOP} | D5:4 F#5:4 A5:8 | B5:4 B5 B5 A5:4 F#5 F#5 | E5:4 A5:4 D5:8
+      G5:4 G5:4 B5:8 | A5:4 A5 A5 F#5:8 | E5:4 G5:4 G5:8 | F#5:4 A5 A5 D5:4 F#5:4
+      A5:4 A5 B5 A5:4 F#5:4 | G5:4 A5:4 B5:8 | ${HOUSETOP_END}
+      ${HOUSETOP} | ${HOUSETOP} | ${rep('A5 A5 B5 A5', 2)} | ${rep('A5:1', 8)} r:8
+      A5:3 A5:3 B5 A5:3 F#5:3 E5 | D5:3 F#5:3 A5:10 | B5:3 B5:3 A5 F#5:8 | E5:3 A5:3 A5:10
+      A5:3 A5:3 B5 A5:3 F#5:3 E5 | D5:3 F#5:3 A5:10 | B5:3 B5:3 B5 A5:3 F#5:3 F#5 | E5:3 A5:3 D5:10
+      G5:3 G5:3 B5:10 | A5:3 A5:3 A5 F#5:8 | E5:3 G5:3 G5:10 | F#5:3 A5:3 A5 D5:4 F#5:4
+      A5:4 A5 B5 A5:4 F#5:4 | G5:4 A5:4 B5:8 | ${HOUSETOP_END}`,
+    counter: `
+      ${HOUSETOP_FILLS}
+      ${HO_HO_FILLS}
+      r:16 | r:16 | ${rep('F#5 F#5 G5 F#5', 2)} | ${rep('E5:1', 8)} r:8
+      F#5:3 F#5:3 G5 F#5:3 D5:3 C#5 | r:8 D6 A5 F#5 D5 | G5:3 G5:3 F#5 D5:8 | r:8 C#6 A5 E5 C#5
+      F#5:3 F#5:3 G5 F#5:3 D5:3 C#5 | r:8 D6 A5 F#5 D5 | G5:3 G5:3 G5 F#5:3 D5:3 D5 | r:8 F#5 A5 D6:4
+      ${HO_HO_FILLS}`,
     leadDuty: 0.5,
-    arp: 'up',
-    bass: 'octave',
-    drums: withFill('k.h.s.hkk.hs.h.h', 'k.h.s.hkk.s.ssss'),
+    counterDuty: 0.125,
+    echo: true,
+    sections: [
+      // Verse
+      { bars: 8, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${OPEN}`, `${KICK}/${CLAP}/${OPEN}/............s.ss`) },
+      // Ho ho ho; the band stops for "click, click, click" in bar 6
+      {
+        bars: 8,
+        arp: 'club',
+        bass: 'offbeat',
+        drums: [...Array<string>(5).fill(`${KICK}/${CLAP}/${OPEN}/${BELLS}`), CLICKS, `${KICK}/${CLAP}/${OPEN}/${BELLS}`, `${KICK}/${CLAP}/${OPEN}/........s.s.ssss`],
+      },
+      // Build
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // Drop
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(4).fill(DROP), CLICKS, DROP, `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
   // 2 Frostbite Outpost: icy and glassy; thin pulse with echo, sparse drums.

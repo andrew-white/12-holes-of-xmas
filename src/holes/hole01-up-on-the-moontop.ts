@@ -3,7 +3,7 @@ import type { HoleDef } from './types';
 /** Tutorial: a dogleg with a peppermint sitting right on the straight line to the cup. */
 export const hole01: HoleDef = {
   id: 1,
-  name: 'Candy Cane Moon',
+  name: 'Up on the Moontop',
   tagline: 'Drag back from anywhere, then let go to putt.',
   par: 3,
   theme: {
@@ -19,6 +19,11 @@ export const hole01: HoleDef = {
   ground: [
     [
       [120, 200],
+      // A notch of open space splits the top of the fairway.
+      [562, 200],
+      [562, 330],
+      [642, 330],
+      [642, 200],
       [760, 200],
       [760, 110],
       [1170, 110],
@@ -27,17 +32,6 @@ export const hole01: HoleDef = {
       [880, 610],
       [120, 610],
     ],
-  ],
-  walls: [
-    {
-      fill: true,
-      points: [
-        [590, 200],
-        [614, 200],
-        [614, 330],
-        [590, 330],
-      ],
-    },
   ],
   bumpers: [
     { pos: [500, 420], radius: 42 },
