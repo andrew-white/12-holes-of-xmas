@@ -1,11 +1,12 @@
 import * as ex from 'excalibur';
 import * as art from '../art/draw';
+import { getAudio, onAudioReady } from '../audio/context';
 import { music } from '../audio/music';
 import { isMuted, sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
 import { clearProgress, completedCount, isUnlocked, loadProgress, setDevUnlockAll } from '../progress';
 import { addStarfield } from '../starfield';
-import { DIM_TEXT, GOLD, makeButton, screenText, text } from '../ui';
+import { DIM_TEXT, GOLD, fitSize, makeButton, screenText, text } from '../ui';
 import { type MapActivation, fade } from './HoleScene';
 
 const ORNAMENT_R = 26;
@@ -54,17 +55,17 @@ export class MapScene extends ex.Scene {
     this.add(screenText(this.muteText, 42, 650, 50));
 
     // Info panel (right side)
-    const panel = new ex.ScreenElement({ x: 975, y: 150, z: 40 });
-    panel.graphics.use(art.panel(280, 150));
+    const panel = new ex.ScreenElement({ x: 955, y: 150, z: 40 });
+    panel.graphics.use(art.panel(300, 150));
     this.add(panel);
     this.info = {
       title: text('', 15, GOLD, ex.TextAlign.Left, true),
       sub: text('', 24, ex.Color.White, ex.TextAlign.Left, true),
       detail: text('', 16, DIM_TEXT),
     };
-    this.add(screenText(this.info.title, 995, 168, 41));
-    this.add(screenText(this.info.sub, 995, 192, 41));
-    this.add(screenText(this.info.detail, 995, 236, 41));
+    this.add(screenText(this.info.title, 975, 168, 41));
+    this.add(screenText(this.info.sub, 975, 192, 41));
+    this.add(screenText(this.info.detail, 975, 236, 41));
 
     this.input.keyboard.on('press', (e) => {
       unlock();
@@ -81,6 +82,7 @@ export class MapScene extends ex.Scene {
       }
     });
     this.input.pointers.primary.on('down', () => unlock());
+    onAudioReady(() => this.refreshTexts()); // browsers stay silent until the first click
   }
 
   override onActivate(ctx: ex.SceneActivationContext<MapActivation>): void {
@@ -110,7 +112,8 @@ export class MapScene extends ex.Scene {
       done.length === 0
         ? 'Click a glowing ornament to tee off'
         : `${done.length}/${this.holes.length} holes  ·  ${strokes} stroke${strokes === 1 ? '' : 's'} (${diff === 0 ? 'even' : diff > 0 ? `+${diff}` : diff})`;
-    this.muteText.text = `M: sound ${isMuted() ? 'off' : 'on'}   ·   Enter: play next hole`;
+    const sound = getAudio() || isMuted() ? '' : 'Click anywhere for music   ·   ';
+    this.muteText.text = `${sound}M: sound ${isMuted() ? 'off' : 'on'}   ·   Enter: play next hole`;
   }
 
   private showInfo(hole: HoleDef | null) {
@@ -119,7 +122,9 @@ export class MapScene extends ex.Scene {
     const best = loadProgress().best[h.id];
     const locked = !isUnlocked(h.id);
     this.info.title.text = `HOLE ${h.id}${hole ? '' : '  ·  UP NEXT'}`;
-    this.info.sub.text = locked ? '? ? ?' : h.name;
+    const name = locked ? '? ? ?' : h.name;
+    this.info.sub.font = text('', fitSize(name, 24, 260), ex.Color.White, ex.TextAlign.Left, true).font;
+    this.info.sub.text = name;
     this.info.detail.text = locked
       ? 'Finish the previous hole\nto unlock this planet.'
       : `Par ${h.par}\n${best !== undefined ? `Best: ${best}` : 'Not played yet'}`;

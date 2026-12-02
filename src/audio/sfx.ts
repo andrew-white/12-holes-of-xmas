@@ -73,6 +73,11 @@ export const sfx = {
   ribbon() {
     tone(500, 0.18, 'sine', 0.2, 0, 900);
   },
+  snow() {
+    // Plowing into powder: a soft, low whump
+    noise(0.16, 0.12, 250);
+    tone(120, 0.12, 'sine', 0.18, 0, 70);
+  },
   crack() {
     noise(0.1, 0.25, 800);
     tone(140, 0.08, 'triangle', 0.25);
@@ -90,9 +95,10 @@ export const sfx = {
     for (let i = 0; i < 6; i++) tone(2000 + Math.random() * 3000, 0.12, 'sine', 0.08, i * 0.03);
   },
   sink() {
-    // Rising major arpeggio with a bell on top
-    [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 'triangle', 0.2, i * 0.08));
-    tone(2093, 0.6, 'sine', 0.12, 0.32);
+    // The ornament plunking into the cup (the victory jingle is the `clear` song)
+    tone(520, 0.13, 'sine', 0.4, 0, 170);
+    noise(0.05, 0.12, 2500);
+    tone(230, 0.1, 'triangle', 0.22, 0.1, 150);
   },
   click() {
     tone(880, 0.05, 'square', 0.06);

@@ -54,6 +54,12 @@ export function unlockAudio() {
         if (document.hidden) void ctx.suspend();
         else void ctx.resume();
       });
+      // The browser can also pause audio by itself (sleep, a changed output device): pick it back up.
+      const recover = () => {
+        if (!document.hidden && ctx.state !== 'running') void ctx.resume().catch(() => {});
+      };
+      ctx.addEventListener('statechange', recover);
+      window.addEventListener('focus', recover);
       for (const cb of readyListeners.splice(0)) cb();
     } catch {
       return;

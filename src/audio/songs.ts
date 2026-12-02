@@ -13,6 +13,8 @@
  *
  * The map is a club remix of the carol "The Twelve Days of Christmas" (tune as published by Frederic Austin, 1909).
  * Hole 1 is a club remix of "Up on the Housetop" (Benjamin Hanby, 1864).
+ * Hole 2 is a club remix of "Jingle Bells" (James Pierpont, 1857).
+ * The jingle for sinking a putt is the last line of "We Wish You a Merry Christmas" (traditional).
  * The other hole melodies are original, with two nods to public-domain carols:
  *   - The Black Hole opens with the shape of "God Rest Ye Merry, Gentlemen".
  *   - Chimney Network's countermelody borrows the four-note bell figure of "Shchedryk" ("Carol of the Bells").
@@ -89,6 +91,13 @@ const HO_HO_FILLS = `
   r:8 B5 D6 B5 G5 | r:8 A5 F#5 D5 F#5 | r:8 C#6 A5 E5 G5 | r:16
   r:16 | B4:4 C#5:4 D5:8 | r:16 | r:8 F#5 A5 D6:4`;
 const CLICKS = 'K...K...K......./c...c...c......./............s.ss';
+
+// Building blocks for hole 2's remix of "Jingle Bells" (in G): three bars of the chorus, straight and syncopated.
+const JINGLE = 'B5 B5 B5:4 B5 B5 B5:4 | B5 D6 G5:3 A5:1 B5:8 | C6 C6 C6:3 C6:1 C6 B5 B5 B5:1 B5:1';
+const JINGLE_LOW = 'G5 G5 G5:4 G5 G5 G5:4 | r:8 E6 B5 G5 E5 | E5 E5 E5:3 E5:1 E5 D5 D5 D5:1 D5:1';
+const JINGLE_CLUB = 'B5:3 B5:3 B5 B5:3 B5:3 B5 | B5:3 D6:3 G5 A5 B5:6 | C6:3 C6:3 C6 C6:3 B5:3 B5';
+const JINGLE_CLUB_LOW = 'G5:3 G5:3 G5 G5:3 G5:3 G5 | r:10 D6 B5 G5 | E5:3 E5:3 E5 E5:3 D5:3 D5';
+const SLEIGH = 'j.j.j.j.j.j.j.j.';
 
 export const SONGS = {
   // -------------------------------------------------------------------------
@@ -212,18 +221,52 @@ export const SONGS = {
     ],
   },
 
-  // 2 Frostbite Outpost: icy and glassy; thin pulse with echo, sparse drums.
+  // 2 Dashing Through the Slow: a club remix of "Jingle Bells".
+  // The verse dashes by, a stuttering build, then the chorus twice as the drop (the second time syncopated).
   hole2: {
     bpm: 132,
-    chords: 'Am F C G Am F Dm+E Am+E',
+    chords: `
+      G+Em G+C Am+D D+G G+Em G+C Am+D D+G
+      Em G D D7+r
+      G Em C+G A7+D7 G Em C+G D7+G
+      Em G C+G Am+D Em G C+G D7+G`,
     lead: `
-      A5:4 E6:4 C6 B5 A5:4       | F5:4 A5 C6 F6:4 E6:4       | E6 D6 C6 G5 E5:4 G5:4      | D6:6 B5:2 G5:8
-      A5 C6 E6 A6 G6:4 E6:4      | F6 E6 D6 C6 A5:4 C6:4      | D6:4 F6:4 E6:4 G#5:4       | A5:8 B5:4 G#5:4`,
-    leadDuty: 0.125,
+      D5 B5 A5 G5 D5:6 D5:1 D5:1 | D5 B5 A5 G5 E5:8 | E5 C6 B5 A5 F#5:8 | D6 D6 C6 A5 B5:8
+      D5 B5 A5 G5 D5:8 | D5 B5 A5 G5 E5:6 E5 | E5 C6 B5 A5 D6 D6 D6 D6 | E6 D6 C6 A5 G5:4 D6:4
+      B5:4 B5:4 B5:8 | B5:4 B5:4 B5:8 | ${rep('C6', 8)} | ${rep('D6:1', 8)} r:8
+      ${JINGLE} | B5 A5 A5 B5 A5:4 D6:4
+      ${JINGLE} | D6 D6 C6 A5 G5:8
+      ${JINGLE_CLUB} | B5:3 A5:3 A5 B5 A5 D6:4
+      ${JINGLE_CLUB} | D6:3 D6:3 C6 A5 G5:6`,
+    counter: `
+      r:16 | r:8 E6 C6 G5 E5 | r:8 A5 D6 A5 F#5 | r:8 D6 B5 G5 D5
+      r:8 B5 G5 E5 G5 | r:16 | r:16 | r:16
+      G5:4 G5:4 G5:8 | G5:4 G5:4 G5:8 | ${rep('A5', 8)} | ${rep('F#5:1', 8)} r:8
+      ${JINGLE_LOW} | G5 E5 E5 G5 F#5:4 A5:4
+      ${JINGLE_LOW} | F#5 F#5 E5 F#5 D5:8
+      ${JINGLE_CLUB_LOW} | r:16
+      ${JINGLE_CLUB_LOW} | r:10 D6 B5 G5`,
+    leadDuty: 0.5,
+    counterDuty: 0.125,
     echo: true,
-    arp: 'updown',
-    bass: 'walk',
-    drums: withFill('k...h...s...h.j.', 'k...h...s.s.sjj.'),
+    sections: [
+      // Verse: sleigh bells all the way
+      { bars: 8, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${SLEIGH}`, `${KICK}/${CLAP}/${SLEIGH}/........s.s.ssss`) },
+      // Build
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s.../j...j...j...j...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // Drop: the chorus
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SLEIGH}`), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SLEIGH}`), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
   // 3 Wrapping Paper World: hoppy and playful, lots of little rests.
@@ -368,15 +411,20 @@ export const SONGS = {
 
   // -------------------------------------------------------------------------
   // Jingle when the ornament drops in the cup.
+  // "...and a happy New Year!" with a big, sparkling landing.
   clear: {
     bpm: 180,
     loop: false,
-    lead: 'G5 C6 E6 G6:4 E6:2 G6:10',
-    counter: 'E5 G5 C6 E6:4 C6:2 E6:10',
+    chords: 'C+D7 G',
+    lead: 'D5 D5 E5:4 A5:4 F#5:4 | G5:16',
+    counter: 'B4 B4 C5:4 F#5:4 D5:4 | B4:16',
+    leadDuty: 0.25,
     counterDuty: 0.25,
-    leadDuty: 0.5,
-    bassLine: 'C3:6 G2:4 C3:12',
-    drums: ['k.....s...k.j...', 'j.....'],
+    echo: true,
+    sections: [
+      { bars: 1, arp: 'none', bass: 'hold', lead: 'super', drums: ['k...k...s.ssssss/j...j...j...j...'] },
+      { bars: 1, arp: 'up', bass: 'hold', lead: 'super', drums: ['K.......j.j.j.j./x...............'] },
+    ],
   },
 } satisfies Record<string, SongDef>;
 

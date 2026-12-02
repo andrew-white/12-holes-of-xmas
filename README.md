@@ -31,7 +31,7 @@ Each planet brings its own physics, with a Christmas skin on top:
 | # | Planet | What's new |
 |---|---|---|
 | 1 | Up on the Moontop | Walls and peppermint bumpers |
-| 2 | Frostbite Outpost | Ice: almost no friction; snowdrifts as brakes |
+| 2 | Dashing Through the Slow | Ice: almost no friction; deep snow as brakes |
 | 3 | Wrapping Paper World | Bouncy ribbon walls, sticky tape, a first gravity well |
 | 4 | Gingerbread Planet | Walls that crumble after a few hits |
 | 5 | Toy Workshop | Conveyor belts and marching toy drums |
@@ -91,10 +91,10 @@ physics are built from the data automatically.
 
 The soundtrack is generated live by a small chiptune sequencer, with no audio files. Each song in
 `src/audio/songs.ts` is a short loop: a melody written as note names (`C5 E5:4 r G5`), a chord per bar, a
-bass style and drum patterns. The map theme is a club remix of "The Twelve Days of Christmas" (Frederic
-Austin's 1909 melody), split into sections so the arrangement can go from intro to build to drop. The
-notation is documented at the top of that file. To try a change, edit a song and reload; to check its
-levels, run `(await import('/src/audio/music.ts')).measure('hole3', 10)` in the console.
+bass style and drum patterns. The map and the first two holes are club remixes of public-domain Christmas
+songs, split into sections so the arrangement can go from intro to build to drop. The notation is
+documented at the top of that file. To try a change, edit a song and reload; to check its levels, run
+`(await import('/src/audio/music.ts')).measure('hole3', 10)` in the console.
 
 ### Tuning
 

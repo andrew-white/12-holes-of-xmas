@@ -8,7 +8,7 @@ import type { HoleDef } from '../holes/types';
 import type { Ball } from '../physics';
 import { loadProgress, recordScore } from '../progress';
 import { addStarfield } from '../starfield';
-import { DIM_TEXT, GOLD, floatText, makeButton, screenText, text } from '../ui';
+import { DIM_TEXT, GOLD, fitSize, floatText, makeButton, screenText, text } from '../ui';
 
 // ---- Feel ------------------------------------------------------------------
 const MAX_DRAG = 180; // px of pointer pull for a full-power putt
@@ -49,6 +49,7 @@ export class HoleScene extends ex.Scene {
   private moverActors: ex.Actor[] = [];
   private moverShadows: ex.Actor[] = [];
   private ballShadow!: ex.Actor;
+  private wasInSnow = false;
   private breakableActors = new Map<number, ex.Actor>();
   private bridgeActors: ex.Actor[] = [];
   private aim = { dir: ex.vec(1, 0), power: 0 };
@@ -126,7 +127,11 @@ export class HoleScene extends ex.Scene {
     // Bumpers
     this.bumperActors = (hole.bumpers ?? []).map((b, i) => {
       const a = new ex.Actor({ pos: v(b.pos), z: 2 });
-      const g = b.art === 'gumdrop' ? art.gumdrop(b.radius, i) : b.art === 'house' ? art.house(b.radius, i) : art.peppermint(b.radius);
+      const g =
+        b.art === 'gumdrop' ? art.gumdrop(b.radius, i)
+        : b.art === 'house' ? art.house(b.radius, i)
+        : b.art === 'snowman' ? art.snowman(b.radius)
+        : art.peppermint(b.radius);
       a.graphics.use(g);
       this.add(a);
       return a;
@@ -193,7 +198,8 @@ export class HoleScene extends ex.Scene {
     const hud = new ex.ScreenElement({ x: 20, y: 18, z: 100 });
     hud.graphics.use(art.panel(340, 74));
     this.add(hud);
-    this.add(screenText(text(`HOLE ${hole.id}  ·  ${hole.name.toUpperCase()}`, 16, GOLD, ex.TextAlign.Left, true), 38, 30));
+    const title = hole.name.toUpperCase();
+    this.add(screenText(text(title, fitSize(title, 17, 304), GOLD, ex.TextAlign.Left, true), 38, 30));
     this.strokesText = text('', 17, DIM_TEXT);
     this.add(screenText(this.strokesText, 38, 58));
 
@@ -305,7 +311,7 @@ export class HoleScene extends ex.Scene {
   }
 
   private updateHud() {
-    this.strokesText.text = `Par ${this.hole.par}   ·   Strokes ${this.strokes}`;
+    this.strokesText.text = `Hole ${this.hole.id}   ·   Par ${this.hole.par}   ·   Strokes ${this.strokes}`;
   }
 
   private goToMap(completed?: number) {
@@ -323,7 +329,7 @@ export class HoleScene extends ex.Scene {
     const items = [
       backing,
       screenText(text(`HOLE ${this.hole.id}`, 18, GOLD, ex.TextAlign.Center, true), cx, 250, 150),
-      screenText(text(this.hole.name, 48, ex.Color.White, ex.TextAlign.Center, true), cx, 276, 150),
+      screenText(text(this.hole.name, fitSize(this.hole.name, 48, 550), ex.Color.White, ex.TextAlign.Center, true), cx, 276, 150),
       screenText(text(`Par ${this.hole.par}`, 20, DIM_TEXT, ex.TextAlign.Center), cx, 338, 150),
     ];
     for (const it of items) {
@@ -464,6 +470,18 @@ export class HoleScene extends ex.Scene {
       }
     }
 
+    const inSnow = this.course.inSnow(this.ball.pos);
+    if (this.state === 'rolling' && inSnow) {
+      const speed = this.ball.vel.magnitude;
+      if (!this.wasInSnow && speed > 80) {
+        sfx.snow();
+        this.burst(this.ball.pos, ['#ffffff', '#dcebff'], 10, 30, 60 + speed * 0.2);
+      } else if (Math.random() < speed / 500) {
+        this.burst(this.ball.pos, ['#ffffff'], 1, 20, 90);
+      }
+    }
+    this.wasInSnow = inSnow;
+
     if (this.state === 'rolling') {
       // Tumble the ornament as it rolls.
       const dir = Math.sign(this.ball.vel.x || 1);
@@ -519,6 +537,7 @@ export class HoleScene extends ex.Scene {
     this.state = 'sunk';
     this.ball.vel = ex.vec(0, 0);
     this.ball.pos = this.course.cup.clone();
+    sfx.sink();
     music.stinger('clear');
     this.ballActor.actions.clearActions();
     this.ballActor.actions

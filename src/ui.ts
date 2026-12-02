@@ -21,6 +21,17 @@ export function text(str: string, size: number, color = ex.Color.White, align = 
   });
 }
 
+let measureCtx: CanvasRenderingContext2D | null = null;
+
+/** The largest bold font size, up to `size`, at which `str` fits in `maxWidth` px. */
+export function fitSize(str: string, size: number, maxWidth: number): number {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return size;
+  measureCtx.font = `bold ${size}px ${UI_FONT}`;
+  const width = measureCtx.measureText(str).width;
+  return width > maxWidth ? Math.floor((size * maxWidth) / width) : size;
+}
+
 export function screenText(graphic: ex.Text, x: number, y: number, z = 101) {
   const el = new ex.ScreenElement({ x, y, z });
   el.graphics.use(graphic);

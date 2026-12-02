@@ -36,7 +36,7 @@ const TELEPORT_RADIUS = 16;
 const BREAK_MIN_SPEED = 120;
 
 const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6 };
-const ZONE_FRICTION: Record<ZoneKind, number> = { ice: 0.25, snow: 2.6, tape: 4.5, conveyor: 1, wind: 1 };
+const ZONE_FRICTION: Record<ZoneKind, number> = { ice: 0.25, snow: 14, tape: 4.5, conveyor: 1, wind: 1 };
 
 export const v = (p: Point) => vec(p[0], p[1]);
 
@@ -131,7 +131,7 @@ export class CourseWorld {
   readonly ground: Vector[][];
   readonly walls: RuntimeWall[] = [];
   readonly bumpers: { pos: Vector; radius: number; restitution: number }[];
-  readonly zones: { poly: Vector[]; friction: number; force: Vector }[];
+  readonly zones: { kind: ZoneKind; poly: Vector[]; friction: number; force: Vector }[];
   readonly staticWells: RuntimeWell[];
   readonly bridges: { poly: Vector[]; period: number; on: number; phase: number }[];
   readonly teleporters: { a: Vector; b: Vector }[];
@@ -160,6 +160,7 @@ export class CourseWorld {
 
     this.bumpers = (hole.bumpers ?? []).map((b) => ({ pos: v(b.pos), radius: b.radius, restitution: b.restitution ?? 1.15 }));
     this.zones = (hole.zones ?? []).map((z) => ({
+      kind: z.kind,
       poly: z.poly.map(v),
       friction: z.friction ?? ZONE_FRICTION[z.kind],
       force: z.force ? v(z.force) : Vector.Zero,
@@ -244,6 +245,11 @@ export class CourseWorld {
       if (m.well) out.push({ pos: this.poses[i].pos, radius: m.well.radius, strength: m.well.strength, core: 0 });
     });
     return out;
+  }
+
+  /** Is this point in a snowdrift? */
+  inSnow(p: Vector): boolean {
+    return this.zones.some((z) => z.kind === 'snow' && pointInPolygon(p, z.poly));
   }
 
   /** Total acceleration and friction multiplier at a point. */
@@ -479,7 +485,7 @@ export class CourseWorld {
     const resist = ROLLING_RESISTANCE * friction;
     this.rollTime += dt;
     const extraDrag = Math.max(0, this.rollTime - LONG_ROLL) * 0.6;
-    ball.vel = applyFriction(ball.vel, dt, resist, DRAG + extraDrag);
+    ball.vel = applyFriction(ball.vel, dt, resist, DRAG * Math.min(1, friction) + extraDrag);
     const after = ball.vel.magnitude;
     this.slowTime = after < SLOW_SPEED ? this.slowTime + dt : 0;
     if ((after < STOP_SPEED && acc.magnitude < resist) || this.slowTime > SLOW_TIME || this.rollTime > MAX_ROLL) {

@@ -21,7 +21,7 @@ light all twelve and the star on top shines.
 | # | Planet | Mechanic | Par |
 |---|---|---|---|
 | 1 | Up on the Moontop | Walls and bumpers (tutorial) | 3 |
-| 2 | Frostbite Outpost (ice planet) | Low friction; snowdrift zones that brake | 3 |
+| 2 | Dashing Through the Slow (ice planet) | Low friction luge run; deep snow brakes, and the last drift guards the cup | 3 |
 | 3 | Wrapping Paper World | Bouncy ribbon walls, sticky tape zones, *teaser gravity well* | 3 |
 | 4 | Gingerbread Planet | Breakable walls | 3 |
 | 5 | Toy Workshop | Conveyor belts, marching toy drums (moving obstacles) | 3 |

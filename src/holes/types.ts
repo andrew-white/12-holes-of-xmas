@@ -44,7 +44,7 @@ export interface Bumper {
   radius: number;
   /** >1 adds energy. Default 1.15. */
   restitution?: number;
-  art?: 'peppermint' | 'gumdrop' | 'house';
+  art?: 'peppermint' | 'gumdrop' | 'house' | 'snowman';
 }
 
 export type ZoneKind = 'ice' | 'snow' | 'tape' | 'conveyor' | 'wind';
@@ -53,7 +53,7 @@ export type ZoneKind = 'ice' | 'snow' | 'tape' | 'conveyor' | 'wind';
 export interface ZoneDef {
   poly: Point[];
   kind: ZoneKind;
-  /** Friction multiplier. Defaults: ice 0.25, snow 2.6, tape 4.5, others 1. */
+  /** Friction multiplier. Defaults: ice 0.25, snow 14, tape 4.5, others 1. */
   friction?: number;
   /** Constant push in px/s². Keep it below ~140 if the ball should be able to rest here. */
   force?: Point;

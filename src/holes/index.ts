@@ -1,5 +1,5 @@
 import { hole01 } from './hole01-up-on-the-moontop';
-import { hole02 } from './hole02-frostbite-outpost';
+import { hole02 } from './hole02-dashing-through-the-slow';
 import { hole03 } from './hole03-wrapping-paper-world';
 import { hole04 } from './hole04-gingerbread-planet';
 import { hole05 } from './hole05-toy-workshop';

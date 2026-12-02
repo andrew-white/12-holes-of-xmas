@@ -403,13 +403,33 @@ function drawZone(ctx: CanvasRenderingContext2D, z: ZoneDef, seed: number) {
       break;
     }
     case 'snow': {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.fillStyle = '#ffffff';
       ctx.fillRect(b.x, b.y, b.w, b.h);
-      ctx.fillStyle = 'rgba(150, 175, 210, 0.45)';
-      for (let i = 0; i < (b.w * b.h) / 300; i++) {
+      // Powdery lumps: a blue shadow with a white cap
+      for (let i = 0; i < (b.w * b.h) / 420; i++) {
+        const x = b.x + rand() * b.w;
+        const y = b.y + rand() * b.h;
+        const r = 4 + rand() * 9;
+        ctx.fillStyle = 'rgba(120, 160, 210, 0.22)';
         ctx.beginPath();
-        ctx.arc(b.x + rand() * b.w, b.y + rand() * b.h, 1 + rand() * 2.5, 0, TAU);
+        ctx.arc(x + 2, y + 3, r, 0, TAU);
         ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fill();
+      }
+      // Rounded-over edge, so it looks piled up
+      ctx.lineJoin = 'round';
+      for (const [w, a] of [
+        [26, 0.1],
+        [16, 0.14],
+        [7, 0.22],
+      ]) {
+        tracePolygon(ctx, z.poly);
+        ctx.lineWidth = w;
+        ctx.strokeStyle = `rgba(95, 140, 200, ${a})`;
+        ctx.stroke();
       }
       break;
     }
@@ -639,7 +659,24 @@ export function course(hole: HoleDef): ex.Canvas {
         }
       }
 
-      for (const [i, z] of (hole.zones ?? []).entries()) drawZone(ctx, z, hole.id * 7 + i);
+      // Zones stay on the ground, and snow is piled up enough to cast a shadow.
+      ctx.save();
+      ctx.beginPath();
+      for (const poly of hole.ground) {
+        poly.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.closePath();
+      }
+      ctx.clip();
+      for (const [i, z] of (hole.zones ?? []).entries()) {
+        if (z.kind === 'snow') {
+          softShadow(ctx, 3, 5, 10, 0.4, () => {
+            tracePolygon(ctx, z.poly);
+            ctx.fill();
+          });
+        }
+        drawZone(ctx, z, hole.id * 7 + i);
+      }
+      ctx.restore();
 
       const edgeStyle: WallStyle = hole.decor === 'snowglobe' ? 'glass' : 'candy';
       const fixedWalls = (hole.walls ?? []).filter((w) => !w.breakable); // breakable walls are their own actors
@@ -856,6 +893,49 @@ export function gumdrop(radius: number, seed: number): ex.Canvas {
         const r = rand() * radius * 0.85;
         ctx.fillRect(c + Math.cos(a) * r, c + Math.sin(a) * r, 1.6, 1.6);
       }
+    },
+  });
+}
+
+/** Top-down snowman: stacked snowballs, coal eyes, a carrot nose and a red scarf. */
+export function snowman(radius: number): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 12);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      const ball = (x: number, y: number, r: number) => {
+        const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.6, '#eef5ff');
+        g.addColorStop(1, '#9db8dc');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fill();
+      };
+      ball(c, c, radius);
+      ctx.strokeStyle = '#d62839';
+      ctx.lineWidth = radius * 0.2;
+      ctx.beginPath();
+      ctx.arc(c, c, radius * 0.62, 0, TAU);
+      ctx.stroke();
+      ball(c, c, radius * 0.56);
+      ctx.fillStyle = '#20222c';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(c + side * radius * 0.2, c - radius * 0.12, radius * 0.09, 0, TAU);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ff8c2e';
+      ctx.beginPath();
+      ctx.moveTo(c - radius * 0.1, c + radius * 0.04);
+      ctx.lineTo(c + radius * 0.1, c + radius * 0.04);
+      ctx.lineTo(c, c + radius * 0.42);
+      ctx.closePath();
+      ctx.fill();
     },
   });
 }
