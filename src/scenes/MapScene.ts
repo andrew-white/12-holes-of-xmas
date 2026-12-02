@@ -6,7 +6,7 @@ import { isMuted, sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
 import { clearProgress, completedCount, isUnlocked, loadProgress, setDevUnlockAll } from '../progress';
 import { addStarfield } from '../starfield';
-import { BERRY, FROST, GOLD, INK, type Label, fitSize, makeButton, screenText, text } from '../ui';
+import { BERRY, CREAM, FROST, GOLD, INK, type Label, fitSize, makeButton, screenText, text } from '../ui';
 import { type MapActivation, fade } from './HoleScene';
 
 const ORNAMENT_R = 26;
@@ -45,8 +45,8 @@ export class MapScene extends ex.Scene {
 
     // Title
     const tx = 218;
-    this.add(screenText(text('The Twelve Holes', 34, '#ffffff', { weight: 2.2, stripe: '#e0303f' }), tx, 24, 50));
-    this.add(screenText(text('of Christmas', 34, '#ffffff', { weight: 2.2, stripe: '#e0303f' }), tx, 68, 50));
+    this.add(screenText(text('The Twelve Holes', 34, CREAM, { weight: 2, stripe: '#e8707a' }), tx, 24, 50));
+    this.add(screenText(text('of Christmas', 34, CREAM, { weight: 2, stripe: '#e8707a' }), tx, 68, 50));
     this.add(screenText(text('Space mini golf among the ornaments', 14, FROST), tx, 118, 50));
 
     this.totalText = text('', 20, GOLD);
@@ -199,7 +199,7 @@ export class MapScene extends ex.Scene {
     if (justCompleted !== undefined) {
       if (allDone && justCompleted === this.holes[this.holes.length - 1].id) {
         sfx.unlock();
-        const msg = screenText(text('The tree is lit! Merry Christmas!', 34, '#ffffff', { weight: 2.1, stripe: '#e0303f' }), 640, 590, 60);
+        const msg = screenText(text('The tree is lit! Merry Christmas!', 34, CREAM, { weight: 2, stripe: '#e8707a' }), 640, 590, 60);
         add(msg);
       } else if (done > 0) {
         sfx.unlock();

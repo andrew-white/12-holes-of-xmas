@@ -108,11 +108,11 @@ export function drawLine(ctx: CanvasRenderingContext2D, str: string, x: number, 
   if (style.outline) pass(style.outline, weight + (style.outlineWeight ?? 1.8));
   pass(style.color, weight);
   if (style.stripe) {
-    pass(style.stripe, weight, [weight * 0.8, weight * 0.8]);
+    pass(style.stripe, weight, [weight * 0.5, weight * 2.1]); // a few thin stripes, so the letters stay readable
     // A thin gloss along the tube
     ctx.lineCap = 'round';
     ctx.translate(-weight * 0.16, -weight * 0.16);
-    pass('rgba(255, 255, 255, 0.5)', weight * 0.2);
+    pass('rgba(255, 255, 255, 0.35)', weight * 0.18);
   }
   ctx.restore();
 }

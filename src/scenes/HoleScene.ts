@@ -653,7 +653,7 @@ export class HoleScene extends ex.Scene {
     const headline = resultName(this.strokes, this.hole.par);
     items.push(screenText(text(`Hole ${this.hole.id} complete`, 18, PINE, ink), cx, cy - 112, 201));
     items.push(
-      screenText(text(headline, fitSize(headline, 50, 400, 2.2), under ? '#ffffff' : BERRY, { outline: under, weight: 2.2, stripe: under ? '#d62839' : undefined }), cx, cy - 88, 201),
+      screenText(text(headline, fitSize(headline, 50, 400, 2.1), under ? '#d62839' : BERRY, { outline: under, weight: 2.1, stripe: under ? '#f4a9ae' : undefined }), cx, cy - 88, 201),
     );
     const line = `${this.strokes} stroke${this.strokes === 1 ? '' : 's'}   ·   Par ${this.hole.par}`;
     items.push(screenText(text(line, 22, INK, ink), cx, cy - 12, 201));

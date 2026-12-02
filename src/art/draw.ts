@@ -2133,17 +2133,23 @@ export function bauble(icon: 'retry' | 'map', color: RibbonColor, r: number, str
     ctx.lineJoin = 'round';
     ctx.beginPath();
     if (icon === 'retry') {
-      ctx.arc(cx, cy, r * 0.48, -0.9, 3.9);
+      // Clockwise around the circle, with the head pointing along it where the line ends
+      const ring = r * 0.46;
+      const end = -0.55;
+      ctx.arc(cx, cy, ring, end - 4.9, end);
       ctx.stroke();
-      const tip = -0.9;
-      const px = cx + Math.cos(tip) * r * 0.48;
-      const py = cy + Math.sin(tip) * r * 0.48;
+      const along = [-Math.sin(end), Math.cos(end)];
+      const outward = [Math.cos(end), Math.sin(end)];
+      const px = cx + outward[0] * ring;
+      const py = cy + outward[1] * ring;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(px - 8, py - 5);
-      ctx.lineTo(px + 4, py + 1);
-      ctx.lineTo(px + 2, py - 11);
+      ctx.moveTo(px + along[0] * 10, py + along[1] * 10);
+      ctx.lineTo(px + outward[0] * 7, py + outward[1] * 7);
+      ctx.lineTo(px - outward[0] * 7, py - outward[1] * 7);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
     } else {
       for (let i = 0; i < 3; i++) {
         const top = cy - r * 0.58 + i * r * 0.28;
