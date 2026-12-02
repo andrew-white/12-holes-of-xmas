@@ -82,7 +82,7 @@ export type MoverMotion =
 export interface MoverDef {
   shape: { kind: 'circle'; radius: number } | { kind: 'capsule'; halfLength: number; radius: number };
   motion: MoverMotion;
-  art: 'drum' | 'coal' | 'moon' | 'sleigh';
+  art: 'drum' | 'coal' | 'moon' | 'sleigh' | 'comet';
   restitution?: number;
   /** A gravity well that travels with the mover. */
   well?: { radius: number; strength: number };
@@ -102,6 +102,8 @@ export interface BridgeDef {
   on: number;
   phase?: number;
 }
+
+export type Decor = 'snowglobe' | 'workshop' | 'moontop' | 'luge' | 'wrapping' | 'gingerbread' | 'treetop';
 
 export interface HoleDef {
   id: number;
@@ -125,6 +127,8 @@ export interface HoleDef {
   bridges?: BridgeDef[];
   /** Whole-hole friction multiplier. Default 1. */
   friction?: number;
-  /** Extra scenery drawn under the course. */
-  decor?: 'snowglobe' | 'workshop';
+  /** Set dressing on and around the course. Doesn't affect play. */
+  decor?: Decor;
+  /** Stars to light by rolling over them. The cup stays shut until all are lit. */
+  lights?: Point[];
 }

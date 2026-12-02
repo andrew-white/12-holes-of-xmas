@@ -14,6 +14,7 @@ export const hole01: HoleDef = {
     wallB: '#ffffff',
     glow: 'rgba(255, 120, 150, 0.35)',
   },
+  decor: 'moontop',
   tee: [230, 500],
   cup: [1060, 220],
   ground: [

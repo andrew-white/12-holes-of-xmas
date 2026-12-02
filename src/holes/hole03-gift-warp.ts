@@ -19,6 +19,7 @@ export const hole03: HoleDef = {
     wallB: '#ffd34d',
     glow: 'rgba(80, 220, 140, 0.35)',
   },
+  decor: 'wrapping',
   tee: [250, 380],
   cup: [1050, 380],
   ground: [box(160, 130, 1120, 630)],

@@ -22,18 +22,18 @@ light all twelve and the star on top shines.
 |---|---|---|---|
 | 1 | Up on the Moontop | Walls and bumpers (tutorial) | 3 |
 | 2 | Dashing Through the Slow (ice planet) | Low friction luge run; deep snow brakes, and the last drift guards the cup | 3 |
-| 3 | Gift Warp | A strong gravity warp whose eye flings the ball along a turning arrow; ribbon and gift obstacles | 4 |
+| 3 | Gift Warp | A strong gravity warp whose eye flings the ball in a turning direction; ribbon and gift obstacles | 4 |
 | 4 | The Puttcracker Sweet (gingerbread house) | Breakable walls: hard hits smash through, soft ones crack | 3 |
 | 5 | Carol of the Belts (toy workshop) | Conveyor belts that carry the ball off the edge; offset walls of toy blocks; a marching drum | 4 |
 | 6 | Snow Globe | Slopes: a snow mound that pushes the ball away | 3 |
 | 7 | Cocoa Giant (gas giant) | Wind bands | 4 |
 | 8 | Chimney Network | Teleporting chimneys between rooftop islands | 4 |
 | 9 | Coal Asteroid Belt | **Open space**: no walls, ornament shatters if it falls off; drifting coal | 3 |
-| 10 | Twin Moons | Gravity wells around orbiting moons | 3 |
+| 10 | The Black Hole | Black-hole gravity, Santa's sleigh orbiting, chimney shortcut | 4 |
 | 11 | Aurora Planet | **Open space** again: light bridges that switch on and off | 3 |
-| 12 | The Black Hole | Finale: black-hole gravity, Santa's sleigh orbiting, chimney shortcut | 4 |
+| 12 | Twinkle Twinkle Little Par (the tree's star) | Finale: light the star in each of five points to open the cup; circling comets | 7 |
 
-★ Tree-topper star lights up after all twelve. Candidate for a bonus 13th hole if time allows.
+★ Hole 12 *is* the tree-topper star.
 
 ## Core rules
 
@@ -48,7 +48,7 @@ light all twelve and the star on top shines.
 |---|---|
 | Hole data model | `src/holes/types.ts` |
 | Physics (ball vs walls, circles, capsules, forces) | `src/physics.ts`, `src/course/world.ts` |
-| Procedural art | `src/art/draw.ts` |
+| Procedural art | `src/art/draw.ts`; scenery in `src/art/scenery.ts`; lettering in `src/art/lettering.ts`; labels and buttons in `src/ui.ts` |
 | Hole gameplay, HUD, elf | `src/scenes/HoleScene.ts` |
 | Constellation map | `src/scenes/MapScene.ts` |
 | Drifting, twinkling star background | `src/starfield.ts` |

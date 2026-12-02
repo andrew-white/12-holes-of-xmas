@@ -1,4 +1,6 @@
 import * as ex from 'excalibur';
+import { drawLine, lineWidth } from './lettering';
+import { drawFloor, drawSurroundings } from './scenery';
 import type { HoleDef, PlanetTheme, Point, WallStyle, ZoneDef } from '../holes/types';
 
 /**
@@ -716,6 +718,7 @@ export function course(hole: HoleDef): ex.Canvas {
     draw: (ctx) => {
       ctx.lineJoin = 'round';
 
+      drawSurroundings(ctx, hole.decor);
       if (hole.decor === 'snowglobe') {
         // Wooden base under the globe
         const cx = VIEW_W / 2;
@@ -786,6 +789,7 @@ export function course(hole: HoleDef): ex.Canvas {
       }
       ctx.clip();
       if (hole.decor === 'workshop') drawWorkshopFloor(ctx);
+      drawFloor(ctx, hole.decor);
       for (const [i, z] of (hole.zones ?? []).entries()) {
         if (z.kind === 'snow') {
           softShadow(ctx, 3, 5, 10, 0.4, () => {
@@ -1570,6 +1574,94 @@ export function moon(radius: number, wellRadius = 0): ex.Canvas {
   });
 }
 
+/** A little comet, flying toward +x with its tail behind. */
+export function comet(radius: number): ex.Canvas {
+  const tail = radius * 4;
+  const w = Math.ceil(tail * 2 + radius * 2);
+  const h = Math.ceil(radius * 2 + 16);
+  return new ex.Canvas({
+    width: w,
+    height: h,
+    cache: true,
+    draw: (ctx) => {
+      const cx = w / 2;
+      const cy = h / 2;
+      const g = ctx.createLinearGradient(cx - tail, 0, cx, 0);
+      g.addColorStop(0, 'rgba(160, 220, 255, 0)');
+      g.addColorStop(1, 'rgba(220, 245, 255, 0.9)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(cx - tail, cy);
+      ctx.quadraticCurveTo(cx - radius, cy - radius * 1.2, cx + 4, cy - radius);
+      ctx.lineTo(cx + 4, cy + radius);
+      ctx.quadraticCurveTo(cx - radius, cy + radius * 1.2, cx - tail, cy);
+      ctx.fill();
+      const head = ctx.createRadialGradient(cx + 2, cy - 3, 1, cx + 4, cy, radius + 4);
+      head.addColorStop(0, '#ffffff');
+      head.addColorStop(0.6, '#a9dcff');
+      head.addColorStop(1, '#4b87c9');
+      ctx.fillStyle = head;
+      ctx.beginPath();
+      ctx.arc(cx + 2, cy, radius + 2, 0, TAU);
+      ctx.fill();
+    },
+  });
+}
+
+/** One of the stars the ball lights up. */
+export function starLight(radius: number, on: boolean): ex.Canvas {
+  const size = Math.ceil(radius * 4);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      if (on) {
+        const g = ctx.createRadialGradient(c, c, 2, c, c, c);
+        g.addColorStop(0, 'rgba(255, 255, 235, 1)');
+        g.addColorStop(0.4, 'rgba(255, 245, 180, 0.65)');
+        g.addColorStop(1, 'rgba(255, 245, 180, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, size, size);
+      }
+      ctx.lineJoin = 'round';
+      star(ctx, c, c, radius, radius * 0.48);
+      ctx.fillStyle = on ? '#ffffff' : '#6b4a10';
+      ctx.fill();
+      ctx.strokeStyle = on ? '#ffe9a0' : '#3f2a06';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    },
+  });
+}
+
+/** The cup while it's shut. */
+export function cupLid(radius: number): ex.Canvas {
+  const size = Math.ceil(radius * 2 + 12);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      const g = ctx.createRadialGradient(c - 5, c - 6, 1, c, c, radius);
+      g.addColorStop(0, '#d9c08a');
+      g.addColorStop(1, '#7a5a1c');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c, c, radius, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#4a340c';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      star(ctx, c, c, radius * 0.62, radius * 0.28);
+      ctx.fillStyle = '#4a340c';
+      ctx.fill();
+    },
+  });
+}
+
 /** Santa's sleigh, pointing along +x. Sized for a capsule collider. */
 export function sleigh(halfLength: number, radius: number): ex.Canvas {
   const w = Math.ceil((halfLength + radius) * 2 + 8);
@@ -1728,45 +1820,384 @@ export function aimGuide(state: { dir: ex.Vector; power: number }): ex.Canvas {
   });
 }
 
-/** Rounded translucent panel for HUD / overlays. */
-export function panel(w: number, h: number, alpha = 0.72): ex.Canvas {
-  return new ex.Canvas({
-    width: w,
-    height: h,
-    cache: true,
-    draw: (ctx) => {
-      ctx.fillStyle = `rgba(10, 12, 35, ${alpha})`;
-      ctx.strokeStyle = 'rgba(255, 215, 110, 0.6)';
-      ctx.lineWidth = 2;
+export const UI_FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'; // only for the letters on toy blocks
+
+/** UI art is drawn at double size so it stays crisp on sharp screens. */
+const crisp = (width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) =>
+  new ex.Canvas({ width, height, cache: true, quality: 2, smoothing: true, draw });
+
+type RibbonColor = 'red' | 'green';
+const RIBBON: Record<RibbonColor, [light: string, mid: string, dark: string, fold: string]> = {
+  red: ['#e0464f', '#b81f30', '#8a1222', '#5c0a17'],
+  green: ['#3fa56a', '#1f7a48', '#135a33', '#0a3a20'],
+};
+
+function holly(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    ctx.rotate(0.18);
+    const g = ctx.createLinearGradient(0, -s * 0.5, 0, s * 0.5);
+    g.addColorStop(0, '#4fb36b');
+    g.addColorStop(1, '#14562f');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (const [a, b, c, d] of [
+      [0.35, -0.25, 0.5, -0.55],
+      [0.75, -0.3, 1.05, -0.5],
+      [1.15, -0.2, 1.65, 0],
+      [1.15, 0.2, 1.05, 0.5],
+      [0.75, 0.3, 0.5, 0.55],
+      [0.35, 0.25, 0, 0],
+    ]) {
+      ctx.quadraticCurveTo(a * s, b * s, c * s, d * s);
+    }
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(8, 40, 20, 0.6)';
+    ctx.lineWidth = s * 0.06;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.1, 0);
+    ctx.lineTo(s * 1.45, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (const [bx, by] of [
+    [-0.2, 0.05],
+    [0.22, 0.02],
+    [0, 0.3],
+  ]) {
+    const g = ctx.createRadialGradient((bx - 0.07) * s, (by - 0.08) * s, 0, bx * s, by * s, s * 0.24);
+    g.addColorStop(0, '#ff9a9a');
+    g.addColorStop(0.4, '#d92a36');
+    g.addColorStop(1, '#7d0f1c');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(bx * s, by * s, s * 0.23, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** A satin ribbon banner with folded, swallow-tailed ends. The band is arched a little. */
+export function banner(w: number, h: number, color: RibbonColor = 'red'): ex.Canvas {
+  const [light, mid, dark, fold] = RIBBON[color];
+  const tail = h * 0.95;
+  const drop = h * 0.2;
+  const arch = h * 0.1;
+  return crisp(w, Math.ceil(h + drop + arch + 8), (ctx) => {
+    const top = arch + 2;
+    const inner = tail * 0.62;
+    for (const side of [0, 1]) {
+      ctx.save();
+      if (side) {
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.fillStyle = dark;
       ctx.beginPath();
-      ctx.roundRect(1, 1, w - 2, h - 2, 14);
+      ctx.moveTo(2, top + drop);
+      ctx.lineTo(inner + tail * 0.35, top + drop);
+      ctx.lineTo(inner + tail * 0.35, top + drop + h);
+      ctx.lineTo(2, top + drop + h);
+      ctx.lineTo(tail * 0.3, top + drop + h / 2);
+      ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 211, 110, 0.75)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(8, top + drop + 5);
+      ctx.lineTo(inner + tail * 0.3, top + drop + 5);
+      ctx.moveTo(8, top + drop + h - 5);
+      ctx.lineTo(inner + tail * 0.3, top + drop + h - 5);
       ctx.stroke();
-    },
+      ctx.fillStyle = fold;
+      ctx.beginPath();
+      ctx.moveTo(inner, top + h);
+      ctx.lineTo(inner + tail * 0.35, top + h - 2);
+      ctx.lineTo(inner + tail * 0.35, top + h + drop);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    const band = (inset: number) => {
+      ctx.beginPath();
+      ctx.moveTo(inner, top + inset);
+      ctx.quadraticCurveTo(w / 2, top + inset - arch * 2, w - inner, top + inset);
+      ctx.lineTo(w - inner, top + h - inset);
+      ctx.quadraticCurveTo(w / 2, top + h - inset - arch * 2, inner, top + h - inset);
+      ctx.closePath();
+    };
+    const g = ctx.createLinearGradient(0, top - arch, 0, top + h);
+    g.addColorStop(0, light);
+    g.addColorStop(0.45, mid);
+    g.addColorStop(1, dark);
+    band(0);
+    ctx.fillStyle = g;
+    ctx.fill();
+    // Satin sheen
+    const sheen = ctx.createLinearGradient(inner, 0, w - inner, 0);
+    sheen.addColorStop(0, 'rgba(0,0,0,0.28)');
+    sheen.addColorStop(0.22, 'rgba(255,255,255,0.16)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.78, 'rgba(255,255,255,0.16)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.28)');
+    ctx.fillStyle = sheen;
+    ctx.fill();
+    // Gold stitching
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = '#ffd36e';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([7, 4]);
+    for (const y of [5, h - 5]) {
+      ctx.beginPath();
+      ctx.moveTo(inner, top + y);
+      ctx.quadraticCurveTo(w / 2, top + y - arch * 2, w - inner, top + y);
+      ctx.stroke();
+    }
+    ctx.restore();
   });
 }
 
-export const UI_FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-
-export function button(label: string, w: number, h: number, hover: boolean, primary: boolean): ex.Canvas {
-  return new ex.Canvas({
-    width: w,
-    height: h,
-    cache: true,
-    draw: (ctx) => {
+/** Santa's list: a parchment scroll with rolled ends and a sprig of holly. */
+export function scroll(w: number, h: number): ex.Canvas {
+  const roll = 26;
+  return crisp(w, h, (ctx) => {
+    const rand = mulberry32(w * 3 + h);
+    const left = 16;
+    const right = w - 16;
+    // Paper with slightly uneven edges
+    ctx.beginPath();
+    ctx.moveTo(left, roll);
+    for (let y = roll; y <= h - roll; y += 14) ctx.lineTo(right + (rand() - 0.5) * 5, y);
+    for (let y = h - roll; y >= roll; y -= 14) ctx.lineTo(left + (rand() - 0.5) * 5, y);
+    ctx.closePath();
+    const paper = ctx.createLinearGradient(left, 0, right, 0);
+    paper.addColorStop(0, '#d9bd86');
+    paper.addColorStop(0.12, '#f3e2b8');
+    paper.addColorStop(0.88, '#f1deb0');
+    paper.addColorStop(1, '#d2b47a');
+    ctx.fillStyle = paper;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = `rgba(150, 105, 45, ${0.03 + rand() * 0.06})`;
       ctx.beginPath();
-      ctx.roundRect(1, 1, w - 2, h - 2, h / 2);
-      ctx.fillStyle = primary ? (hover ? '#ffe28a' : '#ffd34d') : hover ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.1)';
+      ctx.arc(rand() * w, rand() * h, 1 + rand() * 12, 0, TAU);
       ctx.fill();
-      ctx.strokeStyle = primary ? '#b8860b' : 'rgba(255, 215, 110, 0.6)';
-      ctx.lineWidth = 2;
+    }
+    for (const [y, dir] of [
+      [roll, 1],
+      [h - roll, -1],
+    ]) {
+      const s = ctx.createLinearGradient(0, y, 0, y + dir * 20);
+      s.addColorStop(0, 'rgba(70, 40, 10, 0.5)');
+      s.addColorStop(1, 'rgba(70, 40, 10, 0)');
+      ctx.fillStyle = s;
+      ctx.fillRect(0, Math.min(y, y + dir * 20), w, 20);
+    }
+    ctx.restore();
+    // Rolled ends around wooden rods
+    for (const y of [2, h - roll - 2]) {
+      for (const x of [0, w - 10]) {
+        const knob = ctx.createLinearGradient(0, y, 0, y + roll);
+        knob.addColorStop(0, '#d7474f');
+        knob.addColorStop(1, '#6d0f1c');
+        ctx.fillStyle = knob;
+        ctx.beginPath();
+        ctx.roundRect(x, y + 5, 10, roll - 10, 4);
+        ctx.fill();
+      }
+      const g = ctx.createLinearGradient(0, y, 0, y + roll);
+      g.addColorStop(0, '#c9a868');
+      g.addColorStop(0.35, '#fbeecb');
+      g.addColorStop(0.75, '#d3b377');
+      g.addColorStop(1, '#8d6a35');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.roundRect(8, y, w - 16, roll, 7);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(90, 60, 20, 0.45)';
+      ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.fillStyle = primary ? '#2a1a05' : '#ffffff';
-      ctx.font = `bold ${Math.round(h * 0.4)}px ${UI_FONT}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, w / 2, h / 2 + 1);
-    },
+    }
+    holly(ctx, w / 2, 20, 22);
+  });
+}
+
+/** A kraft-paper gift tag hanging from a string. The string takes up the top `string` px. */
+export function giftTag(w: number, h: number, string: number): ex.Canvas {
+  return crisp(w, h + string, (ctx) => {
+    const rand = mulberry32(w + h);
+    const cut = 34;
+    const cx = w / 2;
+    ctx.strokeStyle = '#d9c6a0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, 0);
+    ctx.lineTo(cx - 1, string + 20);
+    ctx.moveTo(cx + 5, 0);
+    ctx.lineTo(cx + 1, string + 20);
+    ctx.stroke();
+    const shape = (inset: number) => {
+      ctx.beginPath();
+      ctx.moveTo(cut + inset * 0.4, string + inset);
+      ctx.lineTo(w - cut - inset * 0.4, string + inset);
+      ctx.lineTo(w - inset, string + cut + inset * 0.4);
+      ctx.lineTo(w - inset, string + h - inset);
+      ctx.lineTo(inset, string + h - inset);
+      ctx.lineTo(inset, string + cut + inset * 0.4);
+      ctx.closePath();
+    };
+    shape(1);
+    const g = ctx.createLinearGradient(0, string, w, string + h);
+    g.addColorStop(0, '#e2bf8a');
+    g.addColorStop(1, '#c0935a');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.globalAlpha = 0.16;
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 160; i++) {
+      ctx.strokeStyle = i % 2 ? '#6b431c' : '#fff0cf';
+      const x = rand() * w;
+      const y = string + rand() * h;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (rand() - 0.5) * 16, y + (rand() - 0.5) * 8);
+      ctx.stroke();
+    }
+    ctx.restore();
+    shape(8);
+    ctx.strokeStyle = '#a51d2d';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Reinforced hole, with the string through it
+    ctx.fillStyle = '#b33a3f';
+    ctx.beginPath();
+    ctx.arc(cx, string + 22, 11, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#0c0a20';
+    ctx.beginPath();
+    ctx.arc(cx, string + 22, 5.5, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = '#d9c6a0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, string - 2);
+    ctx.lineTo(cx, string + 21);
+    ctx.stroke();
+  });
+}
+
+/** A glass bauble on a string, with an icon painted on it. */
+export function bauble(icon: 'retry' | 'map', color: RibbonColor, r: number, string: number, hover: boolean): ex.Canvas {
+  const [light, mid, dark] = RIBBON[color];
+  const w = r * 2 + 12;
+  return crisp(w, string + r * 2 + 20, (ctx) => {
+    const cx = w / 2;
+    const cy = string + 12 + r;
+    ctx.strokeStyle = '#d9c6a0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, 0);
+    ctx.lineTo(cx, string + 4);
+    ctx.stroke();
+    ctx.fillStyle = '#e8c35a';
+    ctx.fillRect(cx - 7, string + 4, 14, 9);
+    ctx.fillStyle = '#a8802a';
+    for (let i = 0; i < 4; i++) ctx.fillRect(cx - 6 + i * 3.6, string + 4, 1.4, 9);
+    if (hover) {
+      ctx.shadowColor = 'rgba(255, 230, 150, 0.9)';
+      ctx.shadowBlur = 18;
+    }
+    const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
+    g.addColorStop(0, hover ? '#fff0f0' : light);
+    g.addColorStop(0.5, hover ? light : mid);
+    g.addColorStop(1, dark);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, TAU);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = ctx.fillStyle = '#fff3d6';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (icon === 'retry') {
+      ctx.arc(cx, cy, r * 0.48, -0.9, 3.9);
+      ctx.stroke();
+      const tip = -0.9;
+      const px = cx + Math.cos(tip) * r * 0.48;
+      const py = cy + Math.sin(tip) * r * 0.48;
+      ctx.beginPath();
+      ctx.moveTo(px - 8, py - 5);
+      ctx.lineTo(px + 4, py + 1);
+      ctx.lineTo(px + 2, py - 11);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const top = cy - r * 0.58 + i * r * 0.28;
+        const half = r * (0.24 + i * 0.12);
+        ctx.moveTo(cx, top);
+        ctx.lineTo(cx + half, top + r * 0.4);
+        ctx.lineTo(cx - half, top + r * 0.4);
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.fillRect(cx - 2.5, cy + r * 0.34, 5, r * 0.26);
+    }
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.beginPath();
+    ctx.ellipse(cx - r * 0.45, cy - r * 0.52, r * 0.24, r * 0.12, -0.7, 0, TAU);
+    ctx.fill();
+  });
+}
+
+/** A button: a short length of ribbon with notched ends. */
+export function button(label: string, w: number, h: number, hover: boolean, primary: boolean): ex.Canvas {
+  const [light, mid, dark] = RIBBON[primary ? 'red' : 'green'];
+  return crisp(w, h, (ctx) => {
+    const notch = h * 0.28;
+    ctx.beginPath();
+    ctx.moveTo(1, 1);
+    ctx.lineTo(w - 1, 1);
+    ctx.lineTo(w - notch, h / 2);
+    ctx.lineTo(w - 1, h - 1);
+    ctx.lineTo(1, h - 1);
+    ctx.lineTo(notch, h / 2);
+    ctx.closePath();
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, hover ? '#ffd9a0' : light);
+    g.addColorStop(0.5, hover ? light : mid);
+    g.addColorStop(1, hover ? mid : dark);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = '#ffd36e';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, 5);
+    ctx.lineTo(w, 5);
+    ctx.moveTo(0, h - 5);
+    ctx.lineTo(w, h - 5);
+    ctx.stroke();
+    ctx.restore();
+    let cap = h * 0.34;
+    const room = w - notch * 2 - 14;
+    cap = Math.min(cap, (cap * room) / lineWidth(label, cap, 1.7));
+    drawLine(ctx, label, (w - lineWidth(label, cap, 1.7)) / 2, (h - cap) / 2, cap, { color: '#fff3d6', weight: 1.7, outline: 'rgba(60, 5, 15, 0.55)', outlineWeight: 1.4 });
   });
 }
 
@@ -1907,13 +2338,14 @@ export function constellation(
   });
 }
 
-export function treeStar(lit: boolean): ex.Canvas {
+export function treeStar(state: OrnamentState): ex.Canvas {
   return new ex.Canvas({
     width: 110,
     height: 110,
     cache: true,
     draw: (ctx) => {
       const c = 55;
+      const lit = state === 'done';
       if (lit) {
         const g = ctx.createRadialGradient(c, c, 4, c, c, 55);
         g.addColorStop(0, 'rgba(255, 230, 140, 0.9)');
@@ -1922,7 +2354,7 @@ export function treeStar(lit: boolean): ex.Canvas {
         ctx.fillRect(0, 0, 110, 110);
       }
       star(ctx, c, c, 30, 13);
-      ctx.fillStyle = lit ? '#ffd34d' : 'rgba(255, 211, 77, 0.18)';
+      ctx.fillStyle = lit ? '#ffd34d' : state === 'open' ? 'rgba(255, 211, 77, 0.6)' : 'rgba(255, 211, 77, 0.18)';
       ctx.fill();
       ctx.strokeStyle = lit ? '#fff4c2' : 'rgba(255, 211, 77, 0.6)';
       ctx.lineWidth = 2;

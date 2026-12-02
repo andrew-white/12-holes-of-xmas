@@ -6,7 +6,7 @@ import { isMuted, sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
 import { clearProgress, completedCount, isUnlocked, loadProgress, setDevUnlockAll } from '../progress';
 import { addStarfield } from '../starfield';
-import { DIM_TEXT, GOLD, fitSize, makeButton, screenText, text } from '../ui';
+import { BERRY, FROST, GOLD, INK, type Label, fitSize, makeButton, screenText, text } from '../ui';
 import { type MapActivation, fade } from './HoleScene';
 
 const ORNAMENT_R = 26;
@@ -15,14 +15,13 @@ const TREE_BASE = { left: ex.vec(250, 600), right: ex.vec(1030, 600) };
 
 /**
  * Ornament positions in play order: the bottom row left→right (1-5),
- * the middle row right→left (6-9), the top row left→right (10-12).
- * The garland winds up the tree toward the star.
+ * the middle row right→left (6-9), the top row left→right (10-11), then the star (12).
  */
 function ornamentPositions(): ex.Vector[] {
   const bottom = [380, 510, 640, 770, 900].map((x) => ex.vec(x, 525));
   const middle = [820, 700, 580, 460].map((x) => ex.vec(x, 385));
-  const top = [565, 640, 715].map((x) => ex.vec(x, 250));
-  return [...bottom, ...middle, ...top];
+  const top = [585, 695].map((x) => ex.vec(x, 250));
+  return [...bottom, ...middle, ...top, STAR_POS];
 }
 
 /** The level select: a Christmas-tree constellation where every ornament is a planet. */
@@ -31,9 +30,9 @@ export class MapScene extends ex.Scene {
   private readonly positions = ornamentPositions();
   private dynamic: ex.Entity[] = [];
   private hovered: HoleDef | null = null;
-  private info!: { title: ex.Text; sub: ex.Text; detail: ex.Text };
-  private totalText!: ex.Text;
-  private muteText!: ex.Text;
+  private info!: { title: Label; sub: Label; detail: Label };
+  private totalText!: Label;
+  private muteText!: Label;
   private confirm: ex.Entity[] = [];
 
   constructor(holes: HoleDef[]) {
@@ -45,27 +44,30 @@ export class MapScene extends ex.Scene {
     addStarfield(this, 2025);
 
     // Title
-    this.add(screenText(text('The Twelve Holes', 44, ex.Color.White, ex.TextAlign.Left, true), 40, 34, 50));
-    this.add(screenText(text('of Christmas', 44, GOLD, ex.TextAlign.Left, true), 40, 84, 50));
-    this.add(screenText(text('Space mini golf among the ornament planets', 16, DIM_TEXT), 42, 142, 50));
+    const tx = 218;
+    this.add(screenText(text('The Twelve Holes', 34, '#ffffff', { weight: 2.2, stripe: '#e0303f' }), tx, 24, 50));
+    this.add(screenText(text('of Christmas', 34, '#ffffff', { weight: 2.2, stripe: '#e0303f' }), tx, 68, 50));
+    this.add(screenText(text('Space mini golf among the ornaments', 14, FROST), tx, 118, 50));
 
-    this.totalText = text('', 18, ex.Color.White);
-    this.add(screenText(this.totalText, 42, 620, 50));
-    this.muteText = text('', 14, DIM_TEXT);
-    this.add(screenText(this.muteText, 42, 650, 50));
+    this.totalText = text('', 20, GOLD);
+    this.add(screenText(this.totalText, art.VIEW_W / 2, 640, 50));
+    this.muteText = text('', 14, FROST);
+    this.add(screenText(this.muteText, art.VIEW_W / 2, 676, 50));
 
-    // Info panel (right side)
-    const panel = new ex.ScreenElement({ x: 955, y: 150, z: 40 });
-    panel.graphics.use(art.panel(300, 150));
-    this.add(panel);
+    // A gift tag with the hovered hole's details
+    const tagX = 1090;
+    const tag = new ex.ScreenElement({ x: tagX - 145, y: 0, z: 40 });
+    tag.graphics.use(art.giftTag(290, 190, 110));
+    this.add(tag);
+    const ink = { outline: false };
     this.info = {
-      title: text('', 15, GOLD, ex.TextAlign.Left, true),
-      sub: text('', 24, ex.Color.White, ex.TextAlign.Left, true),
-      detail: text('', 16, DIM_TEXT),
+      title: text('', 17, BERRY, { ...ink, weight: 1.7 }),
+      sub: text('', 28, INK, { ...ink, weight: 1.9 }),
+      detail: text('', 18, INK, ink),
     };
-    this.add(screenText(this.info.title, 975, 168, 41));
-    this.add(screenText(this.info.sub, 975, 192, 41));
-    this.add(screenText(this.info.detail, 975, 236, 41));
+    this.add(screenText(this.info.title, tagX, 148, 41));
+    this.add(screenText(this.info.sub, tagX, 174, 41));
+    this.add(screenText(this.info.detail, tagX, 220, 41));
 
     this.input.keyboard.on('press', (e) => {
       unlock();
@@ -123,7 +125,7 @@ export class MapScene extends ex.Scene {
     const locked = !isUnlocked(h.id);
     this.info.title.text = `HOLE ${h.id}${hole ? '' : '  ·  UP NEXT'}`;
     const name = locked ? '? ? ?' : h.name;
-    this.info.sub.font = text('', fitSize(name, 24, 260), ex.Color.White, ex.TextAlign.Left, true).font;
+    this.info.sub.size = fitSize(name, 28, 244, 1.9);
     this.info.sub.text = name;
     this.info.detail.text = locked
       ? 'Finish the previous hole\nto unlock this planet.'
@@ -149,20 +151,16 @@ export class MapScene extends ex.Scene {
     lines.graphics.use(art.constellation(this.positions, litUntil, STAR_POS, TREE_BASE));
     add(lines);
 
-    // Star
-    const starActor = new ex.Actor({ pos: STAR_POS, z: 2 });
-    starActor.graphics.use(art.treeStar(allDone));
-    if (allDone) starActor.angularVelocity = 0.25;
-    add(starActor);
-
     const next = this.nextHole();
     this.holes.forEach((hole, i) => {
       const pos = this.positions[i];
       const unlocked = isUnlocked(hole.id);
       const state: art.OrnamentState = best[hole.id] !== undefined ? 'done' : unlocked ? 'open' : 'locked';
-      const g = art.planetOrnament(hole.theme, ORNAMENT_R, state, hole.id);
-      const cy = g.height / 2 + 6;
+      const isStar = i === this.holes.length - 1;
+      const g = isStar ? art.treeStar(state) : art.planetOrnament(hole.theme, ORNAMENT_R, state, hole.id);
+      const cy = isStar ? g.height / 2 : g.height / 2 + 6;
       const a = new ex.Actor({ pos, radius: ORNAMENT_R + 8, z: 3, anchor: ex.vec(0.5, cy / g.height) });
+      if (isStar && allDone) a.angularVelocity = 0.25;
       a.graphics.use(g);
       a.on('pointerenter', () => {
         this.showInfo(hole);
@@ -177,7 +175,7 @@ export class MapScene extends ex.Scene {
 
       // Hole number / best score under the ornament
       const label = best[hole.id] !== undefined ? `${best[hole.id]}` : `${hole.id}`;
-      const lt = text(label, 13, best[hole.id] !== undefined ? GOLD : DIM_TEXT, ex.TextAlign.Center, true);
+      const lt = text(label, 15, best[hole.id] !== undefined ? GOLD : FROST);
       const labelActor = new ex.Actor({ pos: pos.add(ex.vec(0, ORNAMENT_R + 8)), z: 3 });
       labelActor.graphics.use(lt);
       add(labelActor);
@@ -185,7 +183,7 @@ export class MapScene extends ex.Scene {
       // Pulsing halo on the hole that's up next
       if (hole === next && unlocked && !allDone) {
         const halo = new ex.Actor({ pos, z: 2 });
-        halo.graphics.use(new ex.Circle({ radius: ORNAMENT_R + 9, color: ex.Color.Transparent, strokeColor: GOLD, lineWidth: 2 }));
+        halo.graphics.use(new ex.Circle({ radius: ORNAMENT_R + 9, color: ex.Color.Transparent, strokeColor: ex.Color.fromHex(GOLD), lineWidth: 2 }));
         halo.actions.repeatForever((ctx) =>
           ctx.scaleTo({ scale: ex.vec(1.25, 1.25), duration: 700 }).scaleTo({ scale: ex.vec(1, 1), duration: 700 }),
         );
@@ -193,24 +191,22 @@ export class MapScene extends ex.Scene {
       }
 
       if (justCompleted === hole.id) {
-        a.scale = ex.vec(1.5, 1.5);
-        a.actions.scaleTo({ scale: ex.vec(1, 1), duration: 500 });
+        a.scale = isStar ? ex.vec(0.2, 0.2) : ex.vec(1.5, 1.5);
+        a.actions.scaleTo({ scale: ex.vec(1, 1), duration: isStar ? 900 : 500 });
       }
     });
 
     if (justCompleted !== undefined) {
       if (allDone && justCompleted === this.holes[this.holes.length - 1].id) {
         sfx.unlock();
-        starActor.scale = ex.vec(0.2, 0.2);
-        starActor.actions.scaleTo({ scale: ex.vec(1.3, 1.3), duration: 600 }).scaleTo({ scale: ex.vec(1, 1), duration: 300 });
-        const msg = screenText(text('The tree is lit! Merry Christmas!', 30, GOLD, ex.TextAlign.Center, true), 640, 660, 60);
+        const msg = screenText(text('The tree is lit! Merry Christmas!', 34, '#ffffff', { weight: 2.1, stripe: '#e0303f' }), 640, 590, 60);
         add(msg);
       } else if (done > 0) {
         sfx.unlock();
       }
     }
 
-    if (done > 0) add(makeButton('Start over', 1105, 655, 150, 38, false, () => this.openReset(), 60));
+    if (done > 0) add(makeButton('Start over', 1095, 660, 160, 40, false, () => this.openReset(), 60));
 
     this.refreshTexts();
     this.showInfo(null);
@@ -225,15 +221,15 @@ export class MapScene extends ex.Scene {
     const dim = new ex.ScreenElement({ x: 0, y: 0, z: 300 });
     dim.graphics.use(new ex.Rectangle({ width: art.VIEW_W, height: art.VIEW_H, color: ex.Color.fromRGB(5, 6, 15, 0.7) }));
     dim.graphics.anchor = ex.vec(0, 0);
-    const box = new ex.ScreenElement({ x: cx - 240, y: cy - 105, z: 301 });
-    box.graphics.use(art.panel(480, 210, 0.95));
+    const box = new ex.ScreenElement({ x: cx - 260, y: cy - 140, z: 301 });
+    box.graphics.use(art.scroll(520, 280));
     this.confirm = [
       dim,
       box,
-      screenText(text('Start over?', 32, ex.Color.White, ex.TextAlign.Center, true), cx, cy - 80, 302),
-      screenText(text('This clears every score and locks the planets again.', 17, DIM_TEXT, ex.TextAlign.Center), cx, cy - 30, 302),
-      makeButton('Cancel', cx - 190, cy + 30, 170, 48, false, () => this.closeReset(), 303),
-      makeButton('Clear progress', cx + 20, cy + 30, 170, 48, true, () => {
+      screenText(text('Start over?', 40, BERRY, { outline: false, weight: 2 }), cx, cy - 92, 302),
+      screenText(text('This clears every score\nand locks the planets again.', 18, INK, { outline: false }), cx, cy - 32, 302),
+      makeButton('Cancel', cx - 195, cy + 46, 185, 50, false, () => this.closeReset(), 303),
+      makeButton('Clear progress', cx + 10, cy + 46, 185, 50, true, () => {
         clearProgress();
         this.closeReset();
         this.rebuild();

@@ -21,6 +21,7 @@ export const hole02: HoleDef = {
     glow: 'rgba(140, 210, 255, 0.4)',
   },
   friction: 0.3,
+  decor: 'luge',
   tee: [220, 540],
   cup: [250, 215],
   ground: [

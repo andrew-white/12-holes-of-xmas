@@ -18,6 +18,7 @@
  * Hole 4 is a club remix of the "Dance of the Sugar Plum Fairy" and "Russian Dance" from Tchaikovsky's Nutcracker Suite (1892).
  * Hole 5 is a club remix of "Carol of the Bells" ("Shchedryk", Mykola Leontovych, 1916).
  * Waiting for a hole of its own: a remix of "Deck the Halls" (Welsh, traditional), saved as `deck`.
+ * Hole 12 is a club remix of "Twinkle, Twinkle, Little Star" (French, 1700s) with a "Jingle Bells" tag.
  * The jingle for sinking a putt is the last line of "We Wish You a Merry Christmas" (traditional).
  * The other hole melodies are original, with two nods to public-domain carols:
  *   - The Black Hole opens with the shape of "God Rest Ye Merry, Gentlemen".
@@ -135,6 +136,15 @@ const CHEER_LOW = 'Eb6:3 Eb6:1 Eb6 D6:1 C6:1 Bb5:3 Bb5:1 Bb5 A5:1 G5:1';
 const FROM_EVERYWHERE = 'C6:3 C6:1 C6 D6:1 C6:1 G5:3 G5:1 G5 G5';
 const GAILY = 'D5:1 E5:1 F#5:1 G5:1 A5 Bb5 C6 D6:1 C6:3 Bb5'; // "gaily they ring"
 const BELL_TOLL = 'G6:4 D6:4 G6:4 D6:4 | F6:4 D6:4 F6:4 D6:4 | G6:4 Eb6:4 G6:4 Eb6:4 | G6:4 Eb6:4 C6:4 Eb6:4';
+
+// Building blocks for hole 12's remix of "Twinkle, Twinkle, Little Star" (in C).
+const TWINKLE = 'C5 C5 G5 G5 A5 A5 G5:4 | F5 F5 E5 E5 D5 D5 C5:4';
+const UP_ABOVE = 'G5 G5 F5 F5 E5 E5 D5:4';
+const JINGLE_TAG = 'E5 E5 E5:4 E5 E5 E5:4 | E5 G5 C5:3 D5:1 E5:8'; // a wink at "Jingle Bells"
+const TWINKLE_SONG = `${TWINKLE} | ${UP_ABOVE} | ${UP_ABOVE} | ${TWINKLE} | ${JINGLE_TAG}`;
+const TWINKLE_FILLS = 'r:12 E6 C6 | r:12 C6 E6 | r:12 B5 D6 | r:12 D6 B5 | r:12 E6 C6 | r:12 C6 E6 | r:16 | r:8 C6 E6 G6:4';
+const TWINKLE_LOW = `E5 E5 E5 E5 F5 F5 E5:4 | D5 D5 C5 C5 G4 G4 E4:4 | E5 E5 D5 D5 C5 C5 B4:4 | E5 E5 D5 D5 C5 C5 B4:4
+  | E5 E5 E5 E5 F5 F5 E5:4 | D5 D5 C5 C5 G4 G4 E4:4 | C5 C5 C5:4 C5 C5 C5:4 | C5 E5 G4:3 B4:1 C5:8`;
 
 export const SONGS = {
   // -------------------------------------------------------------------------
@@ -517,18 +527,17 @@ export const SONGS = {
     drums: withFill('k.hsk.hskkhsk.hs', 'k.hsk.hss.sssss'),
   },
 
-  // 10 Twin Moons: floaty and dreamy, slow arps and echo.
+  // 10 The Black Hole: minor-key carol, full throttle.
   hole10: {
-    bpm: 112,
-    chords: 'A F#m D E A C#m D+E A',
+    bpm: 176,
+    chords: 'Cm Cm Ab G Cm Fm Ab+G Cm+G',
     lead: `
-      E5:4 A5:4 C#6:6 B5:2       | A5:4 F#5:4 C#5:8           | D5 F#5 A5 D6 C#6:4 A5:4    | B5:12 r:4
-      C#6:4 E6:4 A6:6 G#6:2      | E6:4 C#6:4 G#5:8           | F#6:4 D6:4 E6:4 B5:4       | A5:12 r:4`,
-    leadDuty: 0.125,
-    echo: true,
+      C5:4 C5:4 G5:4 G5:4        | F5 Eb5 D5 C5 Bb4:4 C5:4    | D5 Eb5 F5 G5 Ab5:4 G5:4   | G5:4 F5 Eb5 D5:8
+      C6 C6 Eb6 G6 F6 Eb6 D6 C6  | Ab6:4 G6 F6 Eb6:4 C6:4     | Eb6:4 C6:4 D6:4 B5:4      | C6:6 G5:2 B5:4 D6:4`,
+    leadDuty: 0.25,
     arp: 'updown',
-    bass: 'root8',
-    drums: withFill('k.......s...j...', 'k.......s.s.j.j.'),
+    bass: 'gallop',
+    drums: withFill('kkhsk.hskkhsk.ss', 'kkhsk.hsssssssss'),
   },
 
   // 11 Aurora Planet: shimmering, lydian-bright.
@@ -545,17 +554,52 @@ export const SONGS = {
     drums: withFill('k.h.s.h.k.hhs.hj', 'k.h.s.h.k.s.ssjj'),
   },
 
-  // 12 The Black Hole: the finale. Minor-key carol, full throttle.
+  // 12 Twinkle Twinkle Little Par: the finale, under the star at the top of the tree.
+  // The Twinkle tune with a "Jingle Bells" tag, a music-box breakdown, a build, then both as the drop.
   hole12: {
-    bpm: 176,
-    chords: 'Cm Cm Ab G Cm Fm Ab+G Cm+G',
+    bpm: 134,
+    chords: `
+      C+Am Dm+C C+G C+G C+Am Dm+C C Am+C
+      C Am F C C G C G
+      C F G G7+r
+      Am+F Dm+C C+G C+G Am+F Dm+C C Am+C
+      C+Am Dm+C C+G C+G C+Am Dm+C C Am+C`,
     lead: `
-      C5:4 C5:4 G5:4 G5:4        | F5 Eb5 D5 C5 Bb4:4 C5:4    | D5 Eb5 F5 G5 Ab5:4 G5:4   | G5:4 F5 Eb5 D5:8
-      C6 C6 Eb6 G6 F6 Eb6 D6 C6  | Ab6:4 G6 F6 Eb6:4 C6:4     | Eb6:4 C6:4 D6:4 B5:4      | C6:6 G5:2 B5:4 D6:4`,
-    leadDuty: 0.25,
-    arp: 'updown',
-    bass: 'gallop',
-    drums: withFill('kkhsk.hskkhsk.ss', 'kkhsk.hsssssssss'),
+      ${TWINKLE_SONG}
+      C5:4 C5:4 G5:4 G5:4 | A5:4 A5:4 G5:8 | F5:4 F5:4 E5:4 E5:4 | D5:4 D5:4 C5:8
+      G5:4 G5:4 F5:4 F5:4 | E5:4 E5:4 D5:8 | G5:4 G5:4 F5:4 F5:4 | E5:4 E5:4 D5:8
+      C5 C5 G5 G5 C5 C5 G5 G5 | ${rep('A5', 8)} | ${rep('B5', 8)} | ${rep('D6:1', 8)} r:8
+      ${TWINKLE_SONG}
+      ${TWINKLE_SONG}`,
+    counter: `
+      ${TWINKLE_FILLS}
+      E6:16 | E6:16 | C6:8 A5:8 | B5:8 E6:8 | E6:8 D6:8 | C6:8 B5:8 | E6:8 D6:8 | C6:8 B5:8
+      r:16 | ${rep('F5', 8)} | ${rep('G5', 8)} | ${rep('B5:1', 8)} r:8
+      ${TWINKLE_LOW}
+      ${TWINKLE_FILLS}`,
+    leadDuty: 0.5,
+    counterDuty: 0.125,
+    echo: true,
+    sections: [
+      // Verse, with sleigh bells
+      { bars: 8, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${SLEIGH}`, `${KICK}/${CLAP}/${SLEIGH}/........s.s.ssss`) },
+      // Music box
+      { bars: 8, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x...j...j...j...', ...Array<string>(6).fill('j...j...j...j...'), 'j...j...j.j.jjjj'] },
+      // Build
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // Drop
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SLEIGH}`), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SLEIGH}`), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
   // Saved for a later, holly-themed hole ("Deck the Holes"): a club remix of "Deck the Halls".

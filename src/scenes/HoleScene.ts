@@ -3,12 +3,12 @@ import * as art from '../art/draw';
 import { music } from '../audio/music';
 import type { SongId } from '../audio/songs';
 import { sfx, toggleMute, unlock } from '../audio/sfx';
-import { BALL_RADIUS, BELT_SPEED, CUP_RADIUS, CourseWorld, type WorldEvent, noRestRadius, puttSpeed, v } from '../course/world';
+import { BALL_RADIUS, BELT_SPEED, CUP_RADIUS, LIGHT_RADIUS, CourseWorld, type WorldEvent, noRestRadius, puttSpeed, v } from '../course/world';
 import type { HoleDef } from '../holes/types';
 import type { Ball } from '../physics';
 import { loadProgress, recordScore } from '../progress';
 import { addStarfield } from '../starfield';
-import { DIM_TEXT, GOLD, fitSize, floatText, makeButton, screenText, text } from '../ui';
+import { BERRY, CREAM, FROST, GOLD, INK, type Label, PINE, ROSE, fitSize, floatText, makeButton, makeIcon, screenText, text } from '../ui';
 
 // ---- Feel ------------------------------------------------------------------
 const MAX_DRAG = 180; // px of pointer pull for a full-power putt
@@ -50,6 +50,9 @@ export class HoleScene extends ex.Scene {
   private moverShadows: ex.Actor[] = [];
   private ballShadow!: ex.Actor;
   private wasInSnow = false;
+  private cupActor!: ex.Actor;
+  private flagActor!: ex.Actor;
+  private lightActors: ex.Actor[] = [];
   private belts: { slats: ex.Actor[]; start: ex.Vector; dir: ex.Vector; length: number; slat: number }[] = [];
   private warpActors: { actor: ex.Actor; spin: number }[] = [];
   private breakableActors = new Map<number, ex.Actor>();
@@ -57,7 +60,7 @@ export class HoleScene extends ex.Scene {
   private aim = { dir: ex.vec(1, 0), power: 0 };
 
   // HUD
-  private strokesText!: ex.Text;
+  private strokesText!: Label;
   private hintEl!: ex.ScreenElement;
   private overlay: ex.Entity[] = [];
   private uiRects: ex.BoundingBox[] = [];
@@ -180,6 +183,9 @@ export class HoleScene extends ex.Scene {
           a.graphics.use(art.coal(r, i + 1));
           a.angularVelocity = (i % 2 ? 1 : -1) * 0.8;
           break;
+        case 'comet':
+          a.graphics.use(art.comet(r));
+          break;
         case 'moon':
           a.graphics.use(art.moon(r, m.well?.radius ?? 0));
           a.angularVelocity = 0.2;
@@ -200,13 +206,24 @@ export class HoleScene extends ex.Scene {
 
     // Cup + flag
     const cupActor = new ex.Actor({ pos: world.cup, z: 1 });
-    cupActor.graphics.use(art.cup(CUP_RADIUS));
+    cupActor.graphics.add('open', art.cup(CUP_RADIUS));
+    cupActor.graphics.add('shut', art.cupLid(CUP_RADIUS));
     cupActor.angularVelocity = 1.2;
     this.add(cupActor);
     const flagActor = new ex.Actor({ pos: world.cup.add(ex.vec(2, 2)), anchor: ex.vec(9.5 / 44, 1), z: 6 });
     flagActor.graphics.use(art.flag());
     flagActor.graphics.opacity = 0.9;
     this.add(flagActor);
+    this.cupActor = cupActor;
+    this.flagActor = flagActor;
+    this.lightActors = world.lights.map((l) => {
+      const a = new ex.Actor({ pos: l.pos, z: 1 });
+      a.graphics.add('off', art.starLight(LIGHT_RADIUS, false));
+      a.graphics.add('on', art.starLight(LIGHT_RADIUS, true));
+      this.add(a);
+      return a;
+    });
+    this.showLights();
 
     // Ball, elf, aim guide
     this.ball = { pos: v(hole.tee), vel: ex.vec(0, 0), radius: BALL_RADIUS };
@@ -225,24 +242,23 @@ export class HoleScene extends ex.Scene {
     this.aimActor.graphics.use(art.aimGuide(this.aim));
     this.add(this.aimActor);
 
-    // HUD
-    const hud = new ex.ScreenElement({ x: 20, y: 18, z: 100 });
-    hud.graphics.use(art.panel(340, 74));
+    // HUD: the hole's name on a ribbon, and baubles for buttons
+    const bannerGraphic = art.banner(440, 46);
+    const hud = new ex.ScreenElement({ x: art.VIEW_W / 2 - 220, y: 8, z: 100 });
+    hud.graphics.use(bannerGraphic);
     this.add(hud);
-    const title = hole.name.toUpperCase();
-    this.add(screenText(text(title, fitSize(title, 17, 304), GOLD, ex.TextAlign.Left, true), 38, 30));
-    this.strokesText = text('', 17, DIM_TEXT);
-    this.add(screenText(this.strokesText, 38, 58));
+    const titleSize = fitSize(hole.name, 24, 320, 1.7);
+    this.add(screenText(text(hole.name, titleSize, CREAM, { weight: 1.7 }), art.VIEW_W / 2, 29 - titleSize * 0.62));
+    this.strokesText = text('', 18, GOLD, { weight: 1.5 });
+    this.add(screenText(this.strokesText, art.VIEW_W / 2, 64));
 
-    const btnW = 96;
-    const btnH = 38;
-    const retryX = art.VIEW_W - 20 - btnW * 2 - 10;
-    const mapX = art.VIEW_W - 20 - btnW;
-    this.add(makeButton('Retry', retryX, 24, btnW, btnH, false, () => this.resetRound(), 100));
-    this.add(makeButton('Map', mapX, 24, btnW, btnH, false, () => this.goToMap(), 100));
-    this.uiRects.push(new ex.BoundingBox(retryX, 24, mapX + btnW, 24 + btnH));
+    const retryX = art.VIEW_W - 142;
+    const mapX = art.VIEW_W - 76;
+    this.add(makeIcon((hover) => art.bauble('retry', 'green', 23, 14, hover), retryX, 0, () => this.resetRound()));
+    this.add(makeIcon((hover) => art.bauble('map', 'red', 23, 8, hover), mapX, 0, () => this.goToMap()));
+    this.uiRects.push(new ex.BoundingBox(retryX, 0, mapX + 58, 84));
 
-    this.hintEl = screenText(text(hole.tagline, 19, ex.Color.White, ex.TextAlign.Center), art.VIEW_W / 2, art.VIEW_H - 46);
+    this.hintEl = screenText(text(hole.tagline, 18, FROST), art.VIEW_W / 2, art.VIEW_H - 46);
     this.add(this.hintEl);
   }
 
@@ -298,6 +314,7 @@ export class HoleScene extends ex.Scene {
     for (const e of this.overlay) e.kill();
     this.overlay = [];
     this.course.reset();
+    this.showLights();
     this.breakableActors.forEach((a) => {
       a.graphics.use('whole');
       a.graphics.isVisible = true;
@@ -341,6 +358,12 @@ export class HoleScene extends ex.Scene {
     if (this.strokes === 1) this.hintEl.actions.fade(0, 600);
   }
 
+  private showLights() {
+    this.course.lights.forEach((l, i) => this.lightActors[i].graphics.use(l.lit ? 'on' : 'off'));
+    this.cupActor.graphics.use(this.course.cupOpen ? 'open' : 'shut');
+    this.flagActor.graphics.isVisible = this.course.cupOpen;
+  }
+
   private updateHud() {
     this.strokesText.text = `Hole ${this.hole.id}   ·   Par ${this.hole.par}   ·   Strokes ${this.strokes}`;
   }
@@ -355,13 +378,17 @@ export class HoleScene extends ex.Scene {
 
   private showIntro() {
     const cx = art.VIEW_W / 2;
-    const backing = new ex.ScreenElement({ x: cx - 300, y: 232, z: 149 });
-    backing.graphics.use(art.panel(600, 140, 0.8));
+    const ribbon = new ex.ScreenElement({ x: cx - 400, y: 226, z: 150 });
+    ribbon.graphics.use(art.banner(800, 104));
+    const tag = new ex.ScreenElement({ x: cx - 70, y: 318, z: 149 });
+    tag.graphics.use(art.giftTag(140, 96, 16));
+    const size = fitSize(this.hole.name, 52, 600, 1.9);
     const items = [
-      backing,
-      screenText(text(`HOLE ${this.hole.id}`, 18, GOLD, ex.TextAlign.Center, true), cx, 250, 150),
-      screenText(text(this.hole.name, fitSize(this.hole.name, 48, 550), ex.Color.White, ex.TextAlign.Center, true), cx, 276, 150),
-      screenText(text(`Par ${this.hole.par}`, 20, DIM_TEXT, ex.TextAlign.Center), cx, 338, 150),
+      tag,
+      ribbon,
+      screenText(text(`Hole ${this.hole.id}`, 19, GOLD, { weight: 1.6 }), cx, 226, 151),
+      screenText(text(this.hole.name, size, CREAM, { weight: 1.9, stripe: '#f2b7bd' }), cx, 290 - size * 0.66, 151),
+      screenText(text(`Par ${this.hole.par}`, 24, INK, { outline: false, weight: 1.8 }), cx, 373, 151),
     ];
     for (const it of items) {
       it.graphics.opacity = 0;
@@ -495,6 +522,17 @@ export class HoleScene extends ex.Scene {
           this.burst(e.from, ['#ffffff', '#cccccc'], 10, 30, 120);
           this.burst(e.to, ['#ffffff', '#ffd96b'], 14, 40, 160);
           break;
+        case 'light': {
+          sfx.twinkle(this.course.lights.length - 1 - e.left);
+          this.showLights();
+          this.burst(this.course.lights[e.index].pos, ['#fff4c2', '#ffd96b', '#ffffff'], 16, 50, 200);
+          if (e.left === 0) {
+            sfx.unlock();
+            this.burst(this.course.cup, ['#ffd96b', '#ffffff', '#ff6b7f', '#6bffb0'], 30, 60, 280);
+            floatText(this, 'The cup is open!', this.course.cup, GOLD);
+          }
+          break;
+        }
         case 'eject':
           sfx.teleport();
           this.burst(e.from, ['#c9a5ff', '#ffffff', '#ffd96b'], 18, 60, 220);
@@ -545,7 +583,7 @@ export class HoleScene extends ex.Scene {
     this.ballActor.graphics.opacity = 0;
     this.strokes += 1;
     this.updateHud();
-    floatText(this, reason === 'blackhole' ? 'Swallowed by the black hole! +1' : 'Lost in space! +1', this.ball.pos, ex.Color.fromHex('#ff8a95'));
+    floatText(this, reason === 'blackhole' ? 'Swallowed by the black hole! +1' : 'Lost in space! +1', this.ball.pos, ROSE);
 
     this.ballActor.actions.clearActions();
     this.ballActor.actions.delay(900).callMethod(() => {
@@ -602,22 +640,26 @@ export class HoleScene extends ex.Scene {
   private showResult(newBest: boolean) {
     const cx = art.VIEW_W / 2;
     const cy = art.VIEW_H / 2;
-    const w = 460;
-    const h = 250;
+    const w = 500;
+    const h = 350;
     const items: ex.Entity[] = [];
 
     const bg = new ex.ScreenElement({ x: cx - w / 2, y: cy - h / 2, z: 200 });
-    bg.graphics.use(art.panel(w, h, 0.94));
+    bg.graphics.use(art.scroll(w, h));
     items.push(bg);
 
-    const diff = this.strokes - this.hole.par;
-    const headlineColor = diff < 0 || this.strokes === 1 ? GOLD : ex.Color.White;
-    items.push(screenText(text(`HOLE ${this.hole.id} COMPLETE`, 16, DIM_TEXT, ex.TextAlign.Center, true), cx, cy - 98, 201));
-    items.push(screenText(text(resultName(this.strokes, this.hole.par), 44, headlineColor, ex.TextAlign.Center, true), cx, cy - 72, 201));
-    const line = `${this.strokes} stroke${this.strokes === 1 ? '' : 's'}  ·  par ${this.hole.par}${newBest ? '  ·  new best!' : ''}`;
-    items.push(screenText(text(line, 20, ex.Color.White, ex.TextAlign.Center), cx, cy - 10, 201));
-    items.push(makeButton('Retry', cx - 180, cy + 44, 160, 48, false, () => this.resetRound()));
-    items.push(makeButton('Continue', cx + 20, cy + 44, 160, 48, true, () => this.goToMap(this.hole.id)));
+    const ink = { outline: false };
+    const under = this.strokes < this.hole.par || this.strokes === 1;
+    const headline = resultName(this.strokes, this.hole.par);
+    items.push(screenText(text(`Hole ${this.hole.id} complete`, 18, PINE, ink), cx, cy - 112, 201));
+    items.push(
+      screenText(text(headline, fitSize(headline, 50, 400, 2.2), under ? '#ffffff' : BERRY, { outline: under, weight: 2.2, stripe: under ? '#d62839' : undefined }), cx, cy - 88, 201),
+    );
+    const line = `${this.strokes} stroke${this.strokes === 1 ? '' : 's'}   ·   Par ${this.hole.par}`;
+    items.push(screenText(text(line, 22, INK, ink), cx, cy - 12, 201));
+    if (newBest) items.push(screenText(text('New best!', 22, PINE, { ...ink, weight: 1.9 }), cx, cy + 20, 201));
+    items.push(makeButton('Retry', cx - 185, cy + 72, 170, 50, false, () => this.resetRound()));
+    items.push(makeButton('Continue', cx + 15, cy + 72, 170, 50, true, () => this.goToMap(this.hole.id)));
 
     for (const it of items) {
       if (it instanceof ex.Actor) {

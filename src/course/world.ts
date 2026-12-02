@@ -32,6 +32,7 @@ export const LIP_CLIMB = 240; // outward speed (px/s) it costs to climb out over
 export const LIP_BEND = 0.75; // radians a full-speed ball is knocked toward the hole by an off-center hit
 export const LIP_LOSS = 0.45; // share of speed the lip takes from a ball through the middle (grazes lose less)
 const LIP_REACH = CUP_RADIUS + BALL_RADIUS - 1; // a ball whose body overlaps the hole clips the lip on its way past
+export const LIGHT_RADIUS = 17; // stars that the ball lights by touching them
 export const EYE_RADIUS = 20; // a warp's eye
 const TELEPORT_RADIUS = 16;
 export const BELT_SPEED = 480; // px/s that conveyor belts run at
@@ -69,6 +70,7 @@ export type WorldEvent =
   | { type: 'break'; wall: number }
   | { type: 'teleport'; from: Vector; to: Vector }
   | { type: 'eject'; from: Vector }
+  | { type: 'light'; index: number; left: number }
   | { type: 'lost'; reason: 'space' | 'blackhole' }
   | { type: 'glitch' }
   | { type: 'sink' }
@@ -142,6 +144,7 @@ export class CourseWorld {
   readonly bridges: { poly: Vector[]; period: number; on: number; phase: number }[];
   readonly teleporters: { a: Vector; b: Vector }[];
   readonly cup: Vector;
+  readonly lights: { pos: Vector; lit: boolean }[];
   poses: Pose[] = [];
   private prevPoses: Pose[] = [];
   private frameDt = 1 / 60;
@@ -157,6 +160,7 @@ export class CourseWorld {
   constructor(hole: HoleDef) {
     this.hole = hole;
     this.cup = v(hole.cup);
+    this.lights = (hole.lights ?? []).map((p) => ({ pos: v(p), lit: false }));
     this.ground = hole.ground.map((poly) => poly.map(v));
 
     if (hole.enclose !== false) {
@@ -210,6 +214,7 @@ export class CourseWorld {
     this.ejectedFrom = null;
     this.teleportLock = null;
     this.slowTime = 0;
+    for (const l of this.lights) l.lit = false;
     for (const w of this.walls) {
       w.broken = false;
       w.hp = w.def.breakable ?? Infinity;
@@ -257,6 +262,11 @@ export class CourseWorld {
     return out;
   }
 
+  /** The cup is shut until every star is lit. */
+  get cupOpen(): boolean {
+    return this.lights.every((l) => l.lit);
+  }
+
   /** Is this point in a snowdrift? */
   inSnow(p: Vector): boolean {
     return this.zones.some((z) => z.kind === 'snow' && pointInPolygon(p, z.poly));
@@ -286,7 +296,7 @@ export class CourseWorld {
     }
     const toCup = this.cup.sub(p);
     const cupDist = toCup.magnitude;
-    if (cupDist < CUP_RADIUS + CUP_PULL_RANGE && cupDist > 1e-3) {
+    if (this.cupOpen && cupDist < CUP_RADIUS + CUP_PULL_RANGE && cupDist > 1e-3) {
       acc = acc.add(toCup.scale((CUP_PULL * (1 - cupDist / (CUP_RADIUS + CUP_PULL_RANGE))) / cupDist));
     }
     return { acc, friction };
@@ -333,6 +343,7 @@ export class CourseWorld {
    * Returns 'in' when the ball has dropped, otherwise how hard it hit the lip (0 if it didn't).
    */
   private cupRim(ball: Ball, wasOverCup: boolean, wasClosing: boolean, h: number): number | 'in' {
+    if (!this.cupOpen) return 0;
     const out = ball.pos.sub(this.cup);
     const d = out.magnitude;
     if (this.lipClipped) {
@@ -417,6 +428,12 @@ export class CourseWorld {
       }
       lipHit = Math.max(lipHit, rim);
 
+      this.lights.forEach((l, index) => {
+        if (l.lit || ball.pos.distance(l.pos) > LIGHT_RADIUS + BALL_RADIUS) return;
+        l.lit = true;
+        events.push({ type: 'light', index, left: this.lights.filter((o) => !o.lit).length });
+      });
+
       this.walls.forEach((w, wi) => {
         if (w.broken) return;
         const n = w.points.length;
@@ -487,7 +504,7 @@ export class CourseWorld {
     }
 
     // A ball that comes to (nearly) a stop over the hole is in, too.
-    if (ball.pos.distance(this.cup) < CUP_RADIUS && ball.vel.magnitude < 120) {
+    if (this.cupOpen && ball.pos.distance(this.cup) < CUP_RADIUS && ball.vel.magnitude < 120) {
       events.push({ type: 'sink' });
       return events;
     }

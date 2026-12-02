@@ -25,6 +25,7 @@ export const hole04: HoleDef = {
     wallB: '#ff9fc0',
     glow: 'rgba(255, 170, 110, 0.35)',
   },
+  decor: 'gingerbread',
   tee: [230, 480],
   cup: [1045, 225],
   ground: [

@@ -39,9 +39,9 @@ Each planet brings its own physics, with a Christmas skin on top:
 | 7 | Cocoa Giant | Wind bands |
 | 8 | Chimney Network | Chimneys that teleport between rooftops |
 | 9 | Coal Asteroid Belt | No walls; drifting coal |
-| 10 | Twin Moons | Orbiting moons with gravity |
+| 10 | The Black Hole | Black-hole gravity and Santa's sleigh on patrol |
 | 11 | Aurora Planet | Light bridges that blink on and off |
-| 12 | The Black Hole | The finale |
+| 12 | Twinkle Twinkle Little Par | The star itself: light all five points to open the cup |
 
 ## Running it
 
@@ -73,6 +73,8 @@ src/
   scenes/HoleScene.ts  Playing a hole: input, HUD, elf, effects
   starfield.ts         Drifting, twinkling star background
   art/draw.ts          All graphics, drawn in code (no image files)
+  art/scenery.ts       Set dressing on and around each hole
+  art/lettering.ts     The game's own lettering (stroked paths, no font files)
   audio/sfx.ts         Sound effects, synthesized with Web Audio (no audio files)
   audio/music.ts       Chiptune sequencer: pulse/triangle/noise channels, like an NES
   audio/songs.ts       The soundtrack, written as text (map theme, one loop per hole, clear jingle)

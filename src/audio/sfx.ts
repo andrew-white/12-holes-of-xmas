@@ -73,6 +73,14 @@ export const sfx = {
   ribbon() {
     tone(500, 0.18, 'sine', 0.2, 0, 900);
   },
+  /** Lighting the nth star (from 0) plays the next notes of the Twinkle tune on bells. */
+  twinkle(n: number) {
+    const phrases = [[1047, 1047, 1568, 1568], [1760, 1760, 1568], [1397, 1397, 1319, 1319], [1175, 1175, 1047], [1568, 1760, 2093, 2637]];
+    phrases[Math.min(n, phrases.length - 1)].forEach((f, i) => {
+      tone(f, 0.5, 'sine', 0.2, i * 0.13);
+      tone(f * 2, 0.25, 'sine', 0.06, i * 0.13);
+    });
+  },
   snow() {
     // Plowing into powder: a soft, low whump
     noise(0.16, 0.12, 250);

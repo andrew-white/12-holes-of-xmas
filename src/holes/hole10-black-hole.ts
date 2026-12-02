@@ -1,9 +1,9 @@
 import { circle } from './shapes';
 import type { HoleDef } from './types';
 
-/** Finale: a black hole in the middle, Santa's sleigh on patrol, and one chimney shortcut. */
-export const hole12: HoleDef = {
-  id: 12,
+/** A black hole in the middle, Santa's sleigh on patrol, and one chimney shortcut. */
+export const hole10: HoleDef = {
+  id: 10,
   name: 'The Black Hole',
   tagline: "Don't get pulled into the black hole! Santa's sleigh is on patrol.",
   par: 4,

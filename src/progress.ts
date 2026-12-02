@@ -1,6 +1,7 @@
 /** Best scores per hole, persisted in localStorage (fails soft if storage is blocked). */
 
-const KEY = 'twelve-holes-progress-v1';
+const KEY = 'twelve-holes-progress-v2';
+const OLD_KEY = 'twelve-holes-progress-v1'; // before The Black Hole moved from 12 to 10, replacing Twin Moons
 
 export interface Progress {
   /** hole id -> best strokes */
@@ -13,11 +14,19 @@ export function loadProgress(): Progress {
   if (cache) return cache;
   try {
     const raw = localStorage.getItem(KEY);
-    cache = raw ? (JSON.parse(raw) as Progress) : { best: {} };
+    cache = raw ? (JSON.parse(raw) as Progress) : fromOldSave();
   } catch {
     cache = { best: {} };
   }
   return cache;
+}
+
+function fromOldSave(): Progress {
+  const raw = localStorage.getItem(OLD_KEY);
+  if (!raw) return { best: {} };
+  const { 12: blackHole, 10: _twinMoons, ...best } = (JSON.parse(raw) as Progress).best;
+  if (blackHole !== undefined) best[10] = blackHole;
+  return { best };
 }
 
 function save() {
@@ -56,6 +65,7 @@ export function clearProgress() {
   devUnlockAll = false;
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(OLD_KEY);
   } catch {
     /* ignore */
   }
