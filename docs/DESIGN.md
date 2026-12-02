@@ -22,8 +22,8 @@ light all twelve and the star on top shines.
 |---|---|---|---|
 | 1 | Up on the Moontop | Walls and bumpers (tutorial) | 3 |
 | 2 | Dashing Through the Slow (ice planet) | Low friction luge run; deep snow brakes, and the last drift guards the cup | 3 |
-| 3 | Wrapping Paper World | Bouncy ribbon walls, sticky tape zones, *teaser gravity well* | 3 |
-| 4 | Gingerbread Planet | Breakable walls | 3 |
+| 3 | Gift Warp | A strong gravity warp whose eye flings the ball along a turning arrow; ribbon and gift obstacles | 4 |
+| 4 | The Puttcracker Sweet (gingerbread house) | Breakable walls: hard hits smash through, soft ones crack | 3 |
 | 5 | Toy Workshop | Conveyor belts, marching toy drums (moving obstacles) | 3 |
 | 6 | Snow Globe | Slopes: a snow mound that pushes the ball away | 3 |
 | 7 | Cocoa Giant (gas giant) | Wind bands | 4 |

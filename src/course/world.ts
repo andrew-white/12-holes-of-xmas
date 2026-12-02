@@ -32,10 +32,13 @@ export const LIP_CLIMB = 240; // outward speed (px/s) it costs to climb out over
 export const LIP_BEND = 0.75; // radians a full-speed ball is knocked toward the hole by an off-center hit
 export const LIP_LOSS = 0.45; // share of speed the lip takes from a ball through the middle (grazes lose less)
 const LIP_REACH = CUP_RADIUS + BALL_RADIUS - 1; // a ball whose body overlaps the hole clips the lip on its way past
+export const EYE_RADIUS = 20; // a warp's eye
 const TELEPORT_RADIUS = 16;
 const BREAK_MIN_SPEED = 120;
+const SMASH_SPEED = 480; // a hit this hard breaks a breakable wall outright
+const SMASH_KEEP = 0.62; // share of speed a ball keeps when it breaks through
 
-const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6 };
+const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6, gift: 0.7 };
 const ZONE_FRICTION: Record<ZoneKind, number> = { ice: 0.25, snow: 14, tape: 4.5, conveyor: 1, wind: 1 };
 
 export const v = (p: Point) => vec(p[0], p[1]);
@@ -64,6 +67,7 @@ export type WorldEvent =
   | { type: 'crack'; wall: number }
   | { type: 'break'; wall: number }
   | { type: 'teleport'; from: Vector; to: Vector }
+  | { type: 'eject'; from: Vector }
   | { type: 'lost'; reason: 'space' | 'blackhole' }
   | { type: 'glitch' }
   | { type: 'sink' }
@@ -84,6 +88,7 @@ interface RuntimeWell {
   radius: number;
   strength: number;
   core: number;
+  eject?: { speed: number; spin: number };
 }
 
 /**
@@ -145,6 +150,8 @@ export class CourseWorld {
   private overCupTime = 0;
   /** The ball already clipped the lip on this pass over the hole. */
   private lipClipped = false;
+  /** The warp that just flung the ball out; it stops pulling until the ball is clear of it. */
+  private ejectedFrom: RuntimeWell | null = null;
 
   constructor(hole: HoleDef) {
     this.hole = hole;
@@ -165,7 +172,7 @@ export class CourseWorld {
       friction: z.friction ?? ZONE_FRICTION[z.kind],
       force: z.force ? v(z.force) : Vector.Zero,
     }));
-    this.staticWells = (hole.wells ?? []).map((w) => ({ pos: v(w.pos), radius: w.radius, strength: w.strength, core: w.core ?? 0 }));
+    this.staticWells = (hole.wells ?? []).map((w) => ({ pos: v(w.pos), radius: w.radius, strength: w.strength, core: w.core ?? 0, eject: w.eject }));
     this.bridges = (hole.bridges ?? []).map((b) => ({ poly: b.poly.map(v), period: b.period, on: b.on, phase: b.phase ?? 0 }));
     this.teleporters = (hole.teleporters ?? []).map((t) => ({ a: v(t.a), b: v(t.b) }));
 
@@ -191,6 +198,7 @@ export class CourseWorld {
     this.rollTime = 0;
     this.overCupTime = 0;
     this.lipClipped = false;
+    this.ejectedFrom = null;
   }
 
   reset() {
@@ -198,6 +206,7 @@ export class CourseWorld {
     this.rollTime = 0;
     this.overCupTime = 0;
     this.lipClipped = false;
+    this.ejectedFrom = null;
     this.teleportLock = null;
     this.slowTime = 0;
     for (const w of this.walls) {
@@ -267,6 +276,7 @@ export class CourseWorld {
       const dist = d.magnitude;
       if (dist < w.radius && dist > 1e-3) {
         // Linear falloff to the edge, softened at the very center so balls can settle.
+        if (w === this.ejectedFrom) continue; // it's being flung clear
         const mag = w.strength * (1 - dist / w.radius) * Math.min(1, dist / 24);
         acc = acc.add(d.scale(mag / dist));
       }
@@ -389,7 +399,7 @@ export class CourseWorld {
     let wallHit = 0;
     let wallStyle: WallStyle = 'candy';
     const bumperHits = new Map<number, number>();
-    const wallHits = new Map<number, number>();
+    const cracked = new Set<number>(); // walls already damaged this step
 
     let lipHit = 0;
 
@@ -408,15 +418,28 @@ export class CourseWorld {
         if (w.broken) return;
         const n = w.points.length;
         const segCount = w.closed ? n : n - 1;
+        const velBefore = ball.vel;
+        let hardest = 0;
         for (let k = 0; k < segCount; k++) {
           const hit = collideSegment(ball, w.points[k], w.points[(k + 1) % n], w.restitution);
           if (hit > 0) {
-            wallHits.set(wi, Math.max(wallHits.get(wi) ?? 0, hit));
+            hardest = Math.max(hardest, hit);
             if (hit > wallHit) {
               wallHit = hit;
               wallStyle = w.style;
             }
           }
+        }
+        if (!w.def.breakable || hardest < BREAK_MIN_SPEED || cracked.has(wi)) return;
+        cracked.add(wi);
+        w.hp -= hardest >= SMASH_SPEED ? w.hp : 1;
+        if (w.hp <= 0) {
+          // Through it goes, slower but still on line.
+          w.broken = true;
+          ball.vel = velBefore.scale(SMASH_KEEP);
+          events.push({ type: 'break', wall: wi });
+        } else {
+          events.push({ type: 'crack', wall: wi });
         }
       });
 
@@ -431,17 +454,16 @@ export class CourseWorld {
     if (wallHit > 0) events.push({ type: 'wall', speed: wallHit, style: wallStyle });
     if (lipHit > 0) events.push({ type: 'lip', speed: lipHit });
     bumperHits.forEach((speed, index) => events.push({ type: 'bumper', index, speed }));
-    wallHits.forEach((speed, wi) => {
-      const w = this.walls[wi];
-      if (!w.def.breakable || speed < BREAK_MIN_SPEED) return;
-      w.hp -= 1;
-      if (w.hp <= 0) {
-        w.broken = true;
-        events.push({ type: 'break', wall: wi });
-      } else {
-        events.push({ type: 'crack', wall: wi });
-      }
-    });
+    // Warps
+    if (this.ejectedFrom && ball.pos.distance(this.ejectedFrom.pos) > this.ejectedFrom.radius) this.ejectedFrom = null;
+    for (const w of this.staticWells) {
+      if (!w.eject || w === this.ejectedFrom || ball.pos.distance(w.pos) > EYE_RADIUS) continue;
+      const angle = this.time * w.eject.spin;
+      ball.pos = w.pos.clone();
+      ball.vel = vec(Math.cos(angle), Math.sin(angle)).scale(w.eject.speed);
+      this.ejectedFrom = w;
+      events.push({ type: 'eject', from: w.pos });
+    }
 
     // Chimneys
     if (this.teleportLock && ball.pos.distance(this.teleportLock) > TELEPORT_RADIUS + BALL_RADIUS + 4) {

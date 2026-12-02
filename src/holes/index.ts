@@ -1,7 +1,7 @@
 import { hole01 } from './hole01-up-on-the-moontop';
 import { hole02 } from './hole02-dashing-through-the-slow';
-import { hole03 } from './hole03-wrapping-paper-world';
-import { hole04 } from './hole04-gingerbread-planet';
+import { hole03 } from './hole03-gift-warp';
+import { hole04 } from './hole04-puttcracker-sweet';
 import { hole05 } from './hole05-toy-workshop';
 import { hole06 } from './hole06-snow-globe';
 import { hole07 } from './hole07-cocoa-giant';

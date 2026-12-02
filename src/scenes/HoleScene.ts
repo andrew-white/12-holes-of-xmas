@@ -50,6 +50,7 @@ export class HoleScene extends ex.Scene {
   private moverShadows: ex.Actor[] = [];
   private ballShadow!: ex.Actor;
   private wasInSnow = false;
+  private warpActors: { actor: ex.Actor; spin: number }[] = [];
   private breakableActors = new Map<number, ex.Actor>();
   private bridgeActors: ex.Actor[] = [];
   private aim = { dir: ex.vec(1, 0), power: 0 };
@@ -94,6 +95,9 @@ export class HoleScene extends ex.Scene {
     const courseActor = new ex.Actor({ pos: ex.vec(0, 0), anchor: ex.vec(0, 0), z: 0 });
     courseActor.graphics.use(art.course(hole));
     this.add(courseActor);
+    const wallsActor = new ex.Actor({ pos: ex.vec(0, 0), anchor: ex.vec(0, 0), z: 0.6 });
+    wallsActor.graphics.use(art.courseWalls(hole));
+    this.add(wallsActor);
 
     // Light bridges
     this.bridgeActors = (hole.bridges ?? []).map((b) => {
@@ -110,7 +114,7 @@ export class HoleScene extends ex.Scene {
       const danger = w.art === 'blackhole' ? noRestRadius(w.radius, w.strength) : 0;
       a.graphics.use(art.well(w.art, w.radius, w.core ?? 0, danger));
       if (w.art === 'blackhole') a.angularVelocity = 0.7;
-      if (w.art === 'teaser') a.angularVelocity = 0.5;
+      if (w.eject) this.warpActors.push({ actor: a, spin: w.eject.spin });
       this.add(a);
     }
 
@@ -119,7 +123,9 @@ export class HoleScene extends ex.Scene {
       if (!w.def.breakable) return;
       const piece = art.breakableWall(w.def.points, !!(w.def.closed || w.def.fill), !!w.def.fill, hole.theme);
       const a = new ex.Actor({ pos: piece.pos, anchor: ex.vec(0, 0), z: 1.5 });
-      a.graphics.use(piece.graphic);
+      a.graphics.add('whole', piece.graphic);
+      a.graphics.add('cracked', art.breakableWall(w.def.points, !!(w.def.closed || w.def.fill), !!w.def.fill, hole.theme, true).graphic);
+      a.graphics.use('whole');
       this.add(a);
       this.breakableActors.set(i, a);
     });
@@ -268,7 +274,7 @@ export class HoleScene extends ex.Scene {
     this.overlay = [];
     this.course.reset();
     this.breakableActors.forEach((a) => {
-      a.graphics.opacity = 1;
+      a.graphics.use('whole');
       a.graphics.isVisible = true;
     });
     this.strokes = 0;
@@ -354,6 +360,7 @@ export class HoleScene extends ex.Scene {
       this.moverShadows[i].pos = a.pos.add(art.shadowOffset(m.shape.radius));
       this.moverShadows[i].rotation = m.shape.kind === 'capsule' ? a.rotation : 0;
     });
+    for (const w of this.warpActors) w.actor.rotation = world.time * w.spin;
     this.bridgeActors.forEach((a, i) => {
       const on = world.bridgeActive(i);
       const left = world.bridgeTimeLeft(i);
@@ -431,7 +438,7 @@ export class HoleScene extends ex.Scene {
         case 'crack': {
           sfx.crack();
           const a = this.breakableActors.get(e.wall);
-          if (a) a.graphics.opacity = Math.max(0.45, a.graphics.opacity - 0.25);
+          if (a) a.graphics.use('cracked');
           this.burst(this.ball.pos, ['#b8733d', '#fff6ea'], 8, 40, 140);
           break;
         }
@@ -441,7 +448,7 @@ export class HoleScene extends ex.Scene {
           if (a) {
             const pts = this.course.walls[e.wall].points;
             const center = pts.reduce((s, p) => s.add(p), ex.vec(0, 0)).scale(1 / pts.length);
-            this.burst(center, ['#b8733d', '#8a4f2a', '#fff6ea'], 26, 60, 260);
+            this.burst(center, ['#b8733d', '#8a4f2a', '#fff6ea'], 44, 80, 380);
             a.graphics.isVisible = false;
           }
           this.camera.shake(4, 4, 160);
@@ -451,6 +458,11 @@ export class HoleScene extends ex.Scene {
           sfx.teleport();
           this.burst(e.from, ['#ffffff', '#cccccc'], 10, 30, 120);
           this.burst(e.to, ['#ffffff', '#ffd96b'], 14, 40, 160);
+          break;
+        case 'eject':
+          sfx.teleport();
+          this.burst(e.from, ['#c9a5ff', '#ffffff', '#ffd96b'], 18, 60, 220);
+          this.camera.shake(3, 3, 120);
           break;
         case 'lost':
           this.loseBall(e.reason);

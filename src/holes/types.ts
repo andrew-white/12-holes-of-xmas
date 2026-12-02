@@ -24,7 +24,7 @@ export interface PlanetTheme {
   ringed?: boolean;
 }
 
-export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread';
+export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread' | 'gift';
 
 export interface WallDef {
   points: Point[];
@@ -35,7 +35,7 @@ export interface WallDef {
   style?: WallStyle;
   /** Bounciness. Default 0.78; ribbon walls default to 1.1. */
   restitution?: number;
-  /** If set, the wall breaks after this many solid hits. */
+  /** If set, the wall breaks after this many solid hits. A hard enough hit smashes straight through. */
   breakable?: number;
 }
 
@@ -65,9 +65,11 @@ export interface WellDef {
   radius: number;
   /** Pull in px/s² (negative pushes away, i.e. a hill). */
   strength: number;
+  /** A ball that reaches the eye is flung out at `speed`, in a direction turning at `spin` rad/s. */
+  eject?: { speed: number; spin: number };
   /** Inside this radius the ornament is lost (black hole event horizon). */
   core?: number;
-  art: 'teaser' | 'mound' | 'blackhole';
+  art: 'warp' | 'mound' | 'blackhole';
 }
 
 export type MoverMotion =

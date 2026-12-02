@@ -14,6 +14,9 @@
  * The map is a club remix of the carol "The Twelve Days of Christmas" (tune as published by Frederic Austin, 1909).
  * Hole 1 is a club remix of "Up on the Housetop" (Benjamin Hanby, 1864).
  * Hole 2 is a club remix of "Jingle Bells" (James Pierpont, 1857).
+ * Hole 3 is a club remix of "Jolly Old Saint Nicholas" (traditional, 1800s).
+ * Hole 4 is a club remix of the "Dance of the Sugar Plum Fairy" and "Russian Dance" from Tchaikovsky's Nutcracker Suite (1892).
+ * Waiting for a hole of its own: a remix of "Deck the Halls" (Welsh, traditional), saved as `deck`.
  * The jingle for sinking a putt is the last line of "We Wish You a Merry Christmas" (traditional).
  * The other hole melodies are original, with two nods to public-domain carols:
  *   - The Black Hole opens with the shape of "God Rest Ye Merry, Gentlemen".
@@ -98,6 +101,28 @@ const JINGLE_LOW = 'G5 G5 G5:4 G5 G5 G5:4 | r:8 E6 B5 G5 E5 | E5 E5 E5:3 E5:1 E5
 const JINGLE_CLUB = 'B5:3 B5:3 B5 B5:3 B5:3 B5 | B5:3 D6:3 G5 A5 B5:6 | C6:3 C6:3 C6 C6:3 B5:3 B5';
 const JINGLE_CLUB_LOW = 'G5:3 G5:3 G5 G5:3 G5:3 G5 | r:10 D6 B5 G5 | E5:3 E5:3 E5 E5:3 D5:3 D5';
 const SLEIGH = 'j.j.j.j.j.j.j.j.';
+
+// Building blocks for hole 3's remix of "Jolly Old Saint Nicholas" (in Eb): three bars of each half.
+const JOLLY = 'G5 G5 G5 G5 F5 F5 F5:4 | Eb5 Eb5 Eb5 Eb5 G5:8 | C5 C5 C5 C5 Bb4 Bb4 Eb5:4';
+const JOLLY_FILLS = 'r:16 | r:8 Bb5 G5 Bb5 D6 | r:16';
+const JOLLY_CLUB = 'G5:3 G5:3 G5 F5:3 F5:3 F5 | Eb5:3 Eb5:3 Eb5 G5:8 | C5:3 C5:3 C5 Bb4:3 Eb5:5';
+const JOLLY_CLUB_LOW = 'Eb5:3 Eb5:3 Eb5 D5:3 D5:3 D5 | r:8 Bb5 G5 Bb5 D6 | r:16';
+
+// Building blocks for the saved remix of "Deck the Halls" (in C).
+const DECK = 'G5:3 F5:1 E5 D5 C5 D5 E5 C5';
+const FALALA = 'D5:1 E5:1 F5:1 D5:1 E5:3 D5:1 C5 B4 C5:4';
+const DON_WE = 'D5:3 E5:1 F5 D5 E5:3 F5:1 G5 D5 | E5:1 F#5:1 G5 A5:1 B5:1 C6 B5 A5 G5:4';
+const DECK_END = 'A5:1 A5:1 A5:1 A5:1 G5:3 F5:1 E5 D5 C5:4';
+const DECK_VERSE = `${DECK} | ${FALALA} | ${DECK} | ${FALALA} | ${DON_WE} | ${DECK} | ${DECK_END}`;
+const DECK_LOW = 'E5:3 D5:1 C5 B4 A4 B4 C5 A4';
+const FALALA_LOW = 'A4:1 C5:1 D5:1 A4:1 C5:3 A4:1 G4 G4 E5:4';
+
+// Building blocks for hole 4's Nutcracker remix: the Sugar Plum Fairy (E minor) and the Russian Dance (G).
+const SUGAR_PLUM = 'r G5:1 E5:1 G5 F#5 D#5 E5 D5:1 D5:1 D5 | C#5:1 C#5:1 C#5 C5:1 C5:1 C5 B4:1 E5:1 C5:1 E5:1 B4 r';
+const RUSSIAN = `G5 G5:1 F#5:1 G5 G5 E5 D5 C5 E5 | D5 D5:1 C#5:1 D5 D5 B4 A4 G4 B4:1 D5:1
+  | A4 A4:1 D5:1 G4 G4:1 D5:1 F#4 F#4:1 D5:1 A4 A4:1 D5:1 | B4 B4:1 D5:1 G4 G4:1 D5:1`; // the last bar's second half varies
+const RUSSIAN_TWICE = `${RUSSIAN} A4 G4 A4:1 D5:1 E5:1 F#5:1 | ${RUSSIAN} A4 F#4 G4:4`;
+const RUSSIAN_HIGH = 'D6:4 B5:4 A5:4 D6:4 | D6:4 B5:4 A5:4';
 
 export const SONGS = {
   // -------------------------------------------------------------------------
@@ -269,31 +294,99 @@ export const SONGS = {
     ],
   },
 
-  // 3 Wrapping Paper World: hoppy and playful, lots of little rests.
+  // 3 Gift Warp: a trance remix of "Jolly Old Saint Nicholas".
+  // Verse, a dreamy half-speed breakdown, a build, then two rounds of the drop (the first over darker chords).
   hole3: {
-    bpm: 156,
-    chords: 'D G A D Bm G Em+A D',
+    bpm: 140,
+    chords: `
+      Eb+Bb Cm+Gm Ab+Eb F7+Bb Eb+Bb Cm+Gm Ab+Eb Bb7+Eb
+      Eb Bb Cm Gm Ab Eb F7 Bb
+      Cm Ab Bb Bb7+r
+      Cm+Bb Ab+Eb Ab+Eb F7+Bb Cm+Bb Ab+Eb Ab+Eb Bb7+Eb
+      Eb+Bb Cm+Gm Ab+Eb F7+Bb Eb+Bb Cm+Gm Ab+Eb Bb7+Eb`,
     lead: `
-      F#5 A5 D6 r A5 r D6:4      | B5 r G5 r B5 D6 E6:4       | C#6 E6 A6:4 G6 E6 C#6:4    | D6:6 C#6:2 D6:4 r:4
-      F#5 B5 D6 F#6 E6 D6 B5:4   | G5 B5 D6 G6 F#6 E6 D6:4    | E6:4 G6:4 A6:4 C#6:4       | D6:4 A5:4 D5:4 r:4`,
-    leadDuty: 0.25,
-    arp: 'stab',
-    bass: 'octave',
-    drums: withFill('k.hsk.h.k.hsk.hs', 'k.hsk.h.s.s.ssjj'),
+      ${JOLLY} | F5 Eb5 F5 G5 F5:8 | ${JOLLY} | F5 Eb5 F5 G5 Eb5:8
+      ${rep('G5:4', 4)} | F5:4 F5:4 F5:8 | ${rep('Eb5:4', 4)} | G5:16
+      ${rep('C5:4', 4)} | Bb4:4 Bb4:4 Eb5:8 | F5:4 Eb5:4 F5:4 G5:4 | F5:16
+      ${rep('G5:4', 4)} | ${rep('Ab5:4', 4)} | ${rep('Bb5', 8)} | ${rep('Bb5:1', 8)} r:8
+      ${JOLLY_CLUB} | F5:3 Eb5:3 F5 G5 F5:6 | ${JOLLY_CLUB} | F5:3 Eb5:3 F5 G5 Eb5:6
+      ${JOLLY_CLUB} | F5:3 Eb5:3 F5 G5 F5:6 | ${JOLLY_CLUB} | F5:3 Eb5:3 F5 G5 Eb5:6`,
+    counter: `
+      ${JOLLY_FILLS} | r:8 D6 Bb5 F5 Bb5 | ${JOLLY_FILLS} | r:8 G5 Bb5 Eb6:4
+      Bb5:16 | D6:16 | Eb6:16 | D6:16 | C6:16 | Bb5:16 | A5:16 | Bb5:8 D6:8
+      ${rep('Eb5:4', 4)} | ${rep('Eb5:4', 4)} | ${rep('D5', 8)} | ${rep('D5:1', 8)} r:8
+      ${JOLLY_CLUB_LOW} | r:10 D6 Bb5 F5 | ${JOLLY_CLUB_LOW} | r:10 G5 Bb5 Eb6
+      ${JOLLY_CLUB_LOW} | r:10 D6 Bb5 F5 | ${JOLLY_CLUB_LOW} | r:10 G5 Bb5 Eb6`,
+    leadDuty: 0.5,
+    counterDuty: 0.125,
+    echo: true,
+    sections: [
+      // Verse
+      { bars: 8, arp: 'updown', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${OPEN}/${BELLS}`, `${KICK}/${CLAP}/${OPEN}/........s.s.ssss`) },
+      // Breakdown: floating in the warp
+      { bars: 8, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x...j...j...j...', ...Array<string>(6).fill('j...j...j...j...'), 'j...j...j.j.jjjj'] },
+      // Build
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // Drop
+      {
+        bars: 16,
+        arp: 'updown',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
-  // 4 Gingerbread Planet: cozy kitchen shuffle.
+  // 4 The Puttcracker Sweet: a club remix from the Nutcracker.
+  // The Sugar Plum Fairy tiptoes through the verse, then the Russian Dance is the drop.
   hole4: {
-    bpm: 118,
-    swing: 0.33,
-    chords: 'G Em C D G Em Am+D G',
+    bpm: 132,
+    chords: `
+      Em r+Em Em r+Em B7+A G+B7 Em r+Em
+      Em D D7 D7+r
+      Em+C D+Em D+D7 G+D Em+C D+Em D+D7 G
+      G+C D+G D+D7 G+D G+C D+G D+D7 G`,
     lead: `
-      B4 D5 G5:4 F#5 G5 A5:4     | B5:4 G5:4 E5:8             | E5 G5 C6:4 B5 A5 G5:4      | F#5:4 A5:4 D5:8
-      G5 A5 B5 D6 B5:4 G5:4      | E6:4 D6 B5 G5:4 E5:4       | C6:4 A5:4 D6:4 F#5:4       | G5:8 r:8`,
-    leadDuty: 0.5,
-    arp: 'stab',
-    bass: 'walk',
-    drums: withFill('k...s..hk.h.s..h', 'k...s..hk.s.s.sj'),
+      ${SUGAR_PLUM} | ${SUGAR_PLUM}
+      r E5:1 C#5:1 E5 D#5 r D5:1 B4:1 D5 C#5 | r C5:1 A4:1 C5 B4 B4:1 D#5:1 F#5:1 B5:1 A5:4
+      ${SUGAR_PLUM}
+      ${rep('G5:1 E5:1 G5', 4)} | ${rep('A5:1 F#5:1 A5', 4)} | ${rep('C6', 8)} | ${rep('D6:1', 8)} r:8
+      ${RUSSIAN_TWICE}
+      ${RUSSIAN_TWICE}`,
+    counter: `
+      ${rep('r:16', 8)}
+      r:16 | r:16 | ${rep('A5', 8)} | ${rep('F#5:1', 8)} r:8
+      r:16 | r:16 | ${RUSSIAN_HIGH} F#5:4 | r:16 | r:16 | ${RUSSIAN_HIGH} B5:4
+      B4 B4:1 A4:1 B4 B4 C5 B4 G4 C5 | r:16 | ${RUSSIAN_HIGH} F#5:4
+      B4 B4:1 A4:1 B4 B4 C5 B4 G4 C5 | r:16 | ${RUSSIAN_HIGH} B5:4`,
+    leadDuty: 0.125,
+    counterDuty: 0.125,
+    echo: true,
+    sections: [
+      // Tiptoe in...
+      { bars: 4, arp: 'none', bass: 'offbeat', drums: [`${KICK}/..h...h...h...h.`] },
+      // ...with more of the band
+      { bars: 4, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${OPEN}/${BELLS}`, `${KICK}/${CLAP}/${OPEN}/........s.s.ssss`, 4) },
+      // Build
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // Drop: the Russian Dance
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
   // 5 Toy Workshop: a wind-up toy march.
@@ -407,6 +500,49 @@ export const SONGS = {
     arp: 'updown',
     bass: 'gallop',
     drums: withFill('kkhsk.hskkhsk.ss', 'kkhsk.hsssssssss'),
+  },
+
+  // Saved for a later, holly-themed hole ("Deck the Holes"): a club remix of "Deck the Halls".
+  // Verse, a half-speed breakdown, a build made of chopped-up fa-la-las, then the tune twice as the drop.
+  deck: {
+    bpm: 130,
+    chords: `
+      C G7+C C G7+C G+C C+G C F+C
+      C Am G7 G7+C
+      Dm F G G7+r
+      Am F+C Am F+C G+C C+G Am F+C
+      C G7+C C G7+C G+C C+G C F+C`,
+    lead: `
+      ${DECK_VERSE}
+      G5:6 F5 E5:4 D5:4 | C5:4 D5:4 E5:4 C5:4 | D5 E5 F5 D5 E5:6 D5 | C5:4 B4:4 C5:8
+      ${rep('D5:1 E5:1 F5:1 D5:1 E5:4', 2)} | ${rep('E5:1 F5:1 G5:1 E5:1 F5:4', 2)} | ${rep('G5', 8)} | ${rep('G5:1', 8)} r:8
+      ${DECK_VERSE}
+      ${DECK_VERSE}`,
+    counter: `
+      r:16 | r:12 E6 C6 | r:16 | r:12 E6 C6 | r:16 | r:16 | r:16 | r:12 E6 C6
+      E6:16 | C6:16 | B5:16 | D6:8 E6:8
+      r:16 | r:16 | ${rep('D5', 8)} | ${rep('D5:1', 8)} r:8
+      ${DECK_LOW} | ${FALALA_LOW} | ${DECK_LOW} | ${FALALA_LOW} | r:16 | r:16 | ${DECK_LOW} | r:12 G5 E5
+      r:16 | r:12 E6 C6 | r:16 | r:12 E6 C6 | r:16 | r:12 B5 D6 | r:16 | r:12 E6 C6`,
+    leadDuty: 0.5,
+    counterDuty: 0.125,
+    echo: true,
+    sections: [
+      { bars: 8, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${OPEN}/${BELLS}`, `${KICK}/${CLAP}/${OPEN}/........s.s.ssss`) },
+      { bars: 4, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x...j...j...j...', 'j...j...j...j...', 'j...j...j...j...', 'j...j...j.j.jjjj'] },
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
   // -------------------------------------------------------------------------

@@ -231,7 +231,8 @@ function perimeter(pts: Point[], closed: boolean) {
   return sum;
 }
 
-const wallWidth = (style: WallStyle) => (style === 'gingerbread' ? 20 : 14);
+const wallWidth = (style: WallStyle) => (style === 'gingerbread' ? 20 : style === 'gift' ? 3 : 14);
+const wallHeight = (style: WallStyle) => (style === 'gift' ? 16 : WALL_HEIGHT);
 
 /**
  * Draw only the blurred shadow of whatever `paint` draws. (Canvas `filter: blur` doesn't work in
@@ -314,6 +315,13 @@ function drawWall(
         ctx.strokeStyle = 'rgba(190, 225, 255, 0.55)';
         ctx.stroke();
         break;
+      case 'gift':
+        ctx.fillStyle = shade('#c2334d', dark);
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = shade('#c2334d', dark);
+        ctx.stroke();
+        break;
       case 'gingerbread':
         if (fill) {
           ctx.fillStyle = shade('#e0a463', dark);
@@ -330,10 +338,11 @@ function drawWall(
   if (style === 'glass') {
     layer(0);
   } else {
-    for (let dy = WALL_HEIGHT; dy > 0; dy--) {
+    const height = wallHeight(style);
+    for (let dy = height; dy > 0; dy--) {
       ctx.save();
       ctx.translate(0, dy);
-      layer(-0.62 + 0.2 * (1 - dy / WALL_HEIGHT));
+      layer(-0.62 + 0.2 * (1 - dy / height));
       ctx.restore();
     }
     // A thin dark edge, so the top separates from the face and the ground.
@@ -354,6 +363,36 @@ function drawWall(
     tracePolygon(ctx, pts);
     ctx.fillStyle = g;
     ctx.fill();
+  }
+
+  if (style === 'gift') {
+    // A lid tied up with a gold ribbon and a bow
+    const b = bounds(pts, 0);
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    const band = Math.min(b.w, b.h) * 0.18;
+    ctx.fillStyle = '#ffd34d';
+    ctx.fillRect(cx - band / 2, b.y - 1, band, b.h + 2);
+    ctx.fillRect(b.x - 1, cy - band / 2, b.w + 2, band);
+    ctx.fillStyle = shade('#e8b730', -0.45);
+    ctx.fillRect(cx - band / 2, b.y + b.h + 1, band, wallHeight(style)); // ribbon down the front
+    ctx.fillStyle = '#ffe38a';
+    ctx.strokeStyle = '#b8860b';
+    ctx.lineWidth = 1.5;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(cx + side * band * 1.05, cy - band * 0.5, band * 1.05, band * 0.62, side * -0.45, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy - band * 0.2, band * 0.48, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+    ctx.restore();
+    return;
   }
 
   // Rounded top: shade the lower-right side of the tube, light the upper-left.
@@ -589,6 +628,10 @@ export function shadowOffset(radius: number): ex.Vector {
   return ex.vec(SHADOW_X * k, SHADOW_Y * k);
 }
 
+const edgeStyleOf = (hole: HoleDef): WallStyle => (hole.decor === 'snowglobe' ? 'glass' : 'candy');
+/** Breakable walls are left out: they're their own actors. */
+const fixedWallsOf = (hole: HoleDef) => (hole.walls ?? []).filter((w) => !w.breakable);
+
 export function course(hole: HoleDef): ex.Canvas {
   const { theme } = hole;
   return new ex.Canvas({
@@ -678,8 +721,8 @@ export function course(hole: HoleDef): ex.Canvas {
       }
       ctx.restore();
 
-      const edgeStyle: WallStyle = hole.decor === 'snowglobe' ? 'glass' : 'candy';
-      const fixedWalls = (hole.walls ?? []).filter((w) => !w.breakable); // breakable walls are their own actors
+      const edgeStyle = edgeStyleOf(hole);
+      const fixedWalls = fixedWallsOf(hole);
       for (const poly of hole.ground) {
         ctx.save();
         tracePolygon(ctx, poly);
@@ -706,10 +749,22 @@ export function course(hole: HoleDef): ex.Canvas {
         ctx.restore();
       }
 
+    },
+  });
+}
+
+/** The course's fixed walls and chimneys, on a layer above gravity wells. */
+export function courseWalls(hole: HoleDef): ex.Canvas {
+  const { theme } = hole;
+  return new ex.Canvas({
+    width: VIEW_W,
+    height: VIEW_H,
+    cache: true,
+    draw: (ctx) => {
       if (hole.enclose !== false) {
-        for (const poly of hole.ground) drawWall(ctx, poly, true, false, edgeStyle, theme);
+        for (const poly of hole.ground) drawWall(ctx, poly, true, false, edgeStyleOf(hole), theme);
       }
-      for (const w of fixedWalls) {
+      for (const w of fixedWallsOf(hole)) {
         drawWall(ctx, w.points, !!(w.closed || w.fill), !!w.fill, w.style ?? 'candy', theme);
       }
 
@@ -736,10 +791,29 @@ export function polygonPiece(
   };
 }
 
-export function breakableWall(pts: Point[], closed: boolean, fill: boolean, theme: PlanetTheme) {
+export function breakableWall(pts: Point[], closed: boolean, fill: boolean, theme: PlanetTheme, cracked = false) {
   return polygonPiece(pts, 32, (ctx, local) => {
     drawWallShadow(ctx, local, closed, fill, 'gingerbread');
     drawWall(ctx, local, closed, fill, 'gingerbread', theme);
+    if (!cracked) return;
+    // Jagged cracks, with a few bites taken out
+    const b = bounds(local, 0);
+    const rand = mulberry32(Math.round(pts[0][0] * 7 + pts[0][1]));
+    ctx.lineJoin = 'round';
+    for (let n = 0; n < 5; n++) {
+      let x = b.x + b.w * (0.1 + 0.8 * rand());
+      let y = b.y + b.h * ((n + 0.5) / 5);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (let k = 0; k < 4; k++) {
+        x += (rand() - 0.5) * 26;
+        y += (rand() - 0.5) * 26;
+        ctx.lineTo(Math.min(b.x + b.w + 6, Math.max(b.x - 6, x)), Math.min(b.y + b.h + 6, Math.max(b.y - 6, y)));
+      }
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#3a1c08';
+      ctx.stroke();
+    }
   });
 }
 
@@ -1041,7 +1115,7 @@ function influenceRings(ctx: CanvasRenderingContext2D, c: number, radius: number
 }
 
 /** `danger` = radius inside which the ball can't rest; drawn as a warning ring. */
-export function well(art: 'teaser' | 'mound' | 'blackhole', radius: number, core: number, danger = 0): ex.Canvas {
+export function well(art: 'warp' | 'mound' | 'blackhole', radius: number, core: number, danger = 0): ex.Canvas {
   const size = Math.ceil(radius * 2 + 10);
   const c = size / 2;
   return new ex.Canvas({
@@ -1067,15 +1141,43 @@ export function well(art: 'teaser' | 'mound' | 'blackhole', radius: number, core
         }
         return;
       }
-      if (art === 'teaser') {
-        influenceRings(ctx, c, radius, '#b48cff');
-        const g = ctx.createRadialGradient(c, c, 0, c, c, 22);
-        g.addColorStop(0, '#ffffff');
-        g.addColorStop(0.3, '#b48cff');
-        g.addColorStop(1, 'rgba(120,80,255,0)');
-        ctx.fillStyle = g;
+      if (art === 'warp') {
+        // A pool of bent space: a tinted disc, spiral arms winding inward, and a bright eye.
+        const pool = ctx.createRadialGradient(c, c, 0, c, c, radius);
+        pool.addColorStop(0, 'rgba(60, 20, 120, 0.85)');
+        pool.addColorStop(0.55, 'rgba(90, 50, 170, 0.45)');
+        pool.addColorStop(1, 'rgba(140, 100, 240, 0.12)');
+        ctx.fillStyle = pool;
         ctx.beginPath();
-        ctx.arc(c, c, 22, 0, TAU);
+        ctx.arc(c, c, radius, 0, TAU);
+        ctx.fill();
+        ctx.lineCap = 'round';
+        for (let arm = 0; arm < 5; arm++) {
+          ctx.beginPath();
+          for (let k = 0; k <= 40; k++) {
+            const t = k / 40;
+            const r = radius * (0.97 - 0.82 * t);
+            const a = (arm / 5) * TAU + t * 2.6;
+            ctx.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+          }
+          ctx.strokeStyle = 'rgba(210, 180, 255, 0.5)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(200, 165, 255, 0.75)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 7]);
+        ctx.beginPath();
+        ctx.arc(c, c, radius, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const eye = ctx.createRadialGradient(c, c, 0, c, c, 20);
+        eye.addColorStop(0, '#ffffff');
+        eye.addColorStop(0.35, '#c9a5ff');
+        eye.addColorStop(1, 'rgba(120, 80, 255, 0)');
+        ctx.fillStyle = eye;
+        ctx.beginPath();
+        ctx.arc(c, c, 20, 0, TAU);
         ctx.fill();
         return;
       }
