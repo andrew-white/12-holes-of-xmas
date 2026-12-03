@@ -9,7 +9,6 @@ import type { HoleDef } from './types';
 export const hole03: HoleDef = {
   id: 3,
   name: 'Gift Warp',
-  tagline: 'The warp bends every putt. Reach its eye and who knows where you will land!',
   par: 4,
   theme: {
     surface: '#24683f',

@@ -17,7 +17,6 @@ const onStar = (n: number, radius: number): Point => {
 export const hole12: HoleDef = {
   id: 12,
   name: 'Twinkle Twinkle Little Par',
-  tagline: 'Light the star in every point to open the cup!',
   par: 7,
   theme: {
     surface: '#e9b840',

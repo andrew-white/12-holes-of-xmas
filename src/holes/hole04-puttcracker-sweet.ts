@@ -15,7 +15,6 @@ const panel = (x1: number, y1: number, x2: number, y2: number): WallDef => ({
 export const hole04: HoleDef = {
   id: 4,
   name: 'The Puttcracker Sweet',
-  tagline: 'Make your own way in! A hard hit smashes through gingerbread, a soft one just cracks it.',
   par: 3,
   theme: {
     surface: '#8a4f2a',

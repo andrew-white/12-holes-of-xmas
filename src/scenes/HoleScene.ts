@@ -3,11 +3,13 @@ import * as art from '../art/draw';
 import { music } from '../audio/music';
 import type { SongId } from '../audio/songs';
 import { sfx, toggleMute, unlock } from '../audio/sfx';
-import { BALL_RADIUS, BELT_SPEED, CUP_RADIUS, LIGHT_RADIUS, CourseWorld, type WorldEvent, noRestRadius, puttSpeed, v } from '../course/world';
+import { BALL_RADIUS, BELT_SPEED, CUP_RADIUS, LIGHT_RADIUS, CourseWorld, hillHeight, type WorldEvent, noRestRadius, puttSpeed, v } from '../course/world';
 import type { HoleDef } from '../holes/types';
 import type { Ball } from '../physics';
 import { loadProgress, recordScore } from '../progress';
 import { addStarfield } from '../starfield';
+import { GlobeSnow } from '../art/globeSnow';
+import { marshmallow } from '../art/mug';
 import { BERRY, CREAM, FROST, GOLD, INK, type Label, PINE, ROSE, fitSize, floatText, makeButton, makeIcon, screenText, text } from '../ui';
 
 // ---- Feel ------------------------------------------------------------------
@@ -57,11 +59,13 @@ export class HoleScene extends ex.Scene {
   private warpActors: { actor: ex.Actor; spin: number }[] = [];
   private breakableActors = new Map<number, ex.Actor>();
   private bridgeActors: ex.Actor[] = [];
+  private snow: GlobeSnow | null = null;
+  private floats: { actor: ex.Actor; shadow: ex.Actor; radius: number; whee: number }[] = [];
   private aim = { dir: ex.vec(1, 0), power: 0 };
 
   // HUD
   private strokesText!: Label;
-  private hintEl!: ex.ScreenElement;
+  private hintEl: ex.ScreenElement | null = null;
   private overlay: ex.Entity[] = [];
   private uiRects: ex.BoundingBox[] = [];
 
@@ -136,7 +140,7 @@ export class HoleScene extends ex.Scene {
     for (const w of hole.wells ?? []) {
       const a = new ex.Actor({ pos: v(w.pos), z: 0.5 });
       const danger = w.art === 'blackhole' ? noRestRadius(w.radius, w.strength) : 0;
-      a.graphics.use(art.well(w.art, w.radius, w.core ?? 0, danger));
+      a.graphics.use(art.well(w.art, w.radius, w.core ?? 0, danger, w.top));
       if (w.art === 'blackhole') a.angularVelocity = 0.7;
       if (w.eject) this.warpActors.push({ actor: a, spin: w.eject.spin });
       this.add(a);
@@ -205,12 +209,12 @@ export class HoleScene extends ex.Scene {
     });
 
     // Cup + flag
-    const cupActor = new ex.Actor({ pos: world.cup, z: 1 });
+    const cupActor = new ex.Actor({ pos: this.lifted(world.cup), z: 1 });
     cupActor.graphics.add('open', art.cup(CUP_RADIUS));
     cupActor.graphics.add('shut', art.cupLid(CUP_RADIUS));
     cupActor.angularVelocity = 1.2;
     this.add(cupActor);
-    const flagActor = new ex.Actor({ pos: world.cup.add(ex.vec(2, 2)), anchor: ex.vec(9.5 / 44, 1), z: 6 });
+    const flagActor = new ex.Actor({ pos: this.lifted(world.cup).add(ex.vec(2, 2)), anchor: ex.vec(9.5 / 44, 1), z: 6 });
     flagActor.graphics.use(art.flag());
     flagActor.graphics.opacity = 0.9;
     this.add(flagActor);
@@ -233,6 +237,29 @@ export class HoleScene extends ex.Scene {
     this.ballActor = new ex.Actor({ pos: this.ball.pos, z: 5 });
     this.ballActor.graphics.use(art.ornament(BALL_RADIUS));
     this.add(this.ballActor);
+
+    if (hole.decor === 'snowglobe') {
+      // The globe is the one round piece of ground.
+      const pts = hole.ground[0].map(v);
+      const center = pts.reduce((a, p) => a.add(p), ex.vec(0, 0)).scale(1 / pts.length);
+      this.snow = new GlobeSnow(center, pts[0].distance(center));
+      this.add(this.snow.shadowActor);
+      this.add(this.snow.flakeActor);
+    }
+    // Loose floats (marshmallows), with a shadow each
+    this.floats = (hole.floats ?? []).map((f, i) => {
+      const looks = marshmallow(f.radius, i);
+      const actor = new ex.Actor({ pos: v(f.pos), z: 3 });
+      actor.graphics.add('idle', looks.idle);
+      actor.graphics.add('whee', looks.whee);
+      actor.graphics.use('idle');
+      const shadow = new ex.Actor({ pos: v(f.pos), z: 2.5 });
+      shadow.graphics.use(art.shadow(f.radius * 0.9));
+      shadow.graphics.opacity = 0.5;
+      this.add(actor);
+      this.add(shadow);
+      return { actor, shadow, radius: f.radius, whee: 0 };
+    });
 
     this.elfActor = new ex.Actor({ pos: this.ball.pos, z: 4.5 });
     this.elfActor.graphics.use(art.elf());
@@ -258,8 +285,10 @@ export class HoleScene extends ex.Scene {
     this.add(makeIcon((hover) => art.bauble('map', 'red', 23, 8, hover), mapX, 0, () => this.goToMap()));
     this.uiRects.push(new ex.BoundingBox(retryX, 0, mapX + 58, 84));
 
-    this.hintEl = screenText(text(hole.tagline, 18, FROST), art.VIEW_W / 2, art.VIEW_H - 46);
-    this.add(this.hintEl);
+    if (hole.instructions) {
+      this.hintEl = screenText(text(hole.instructions, 18, FROST), art.VIEW_W / 2, art.VIEW_H - 46);
+      this.add(this.hintEl);
+    }
   }
 
   private bindInput() {
@@ -305,6 +334,8 @@ export class HoleScene extends ex.Scene {
       if (import.meta.env.DEV && e.key === ex.Keys.N && this.nextSceneKey) {
         void this.engine.goToScene(this.nextSceneKey);
       }
+      // Dev only: P puts the ornament wherever the pointer is, for practising one shot.
+      if (import.meta.env.DEV && e.key === ex.Keys.P) this.placeBall(pointer.lastWorldPos);
     });
   }
 
@@ -320,6 +351,7 @@ export class HoleScene extends ex.Scene {
       a.graphics.isVisible = true;
     });
     this.strokes = 0;
+    this.snow?.shake(0.75); // the globe has just been picked up
     this.ball.pos = v(this.hole.tee);
     this.ball.vel = ex.vec(0, 0);
     this.lastRestPos = this.ball.pos.clone();
@@ -327,8 +359,8 @@ export class HoleScene extends ex.Scene {
     this.showBall();
     this.ballActor.rotation = 0;
     this.aim.power = 0;
-    this.hintEl.actions.clearActions();
-    this.hintEl.graphics.opacity = 1;
+    this.hintEl?.actions.clearActions();
+    if (this.hintEl) this.hintEl.graphics.opacity = 1;
     this.state = 'ready';
     this.updateHud();
     music.play(`hole${this.hole.id}` as SongId); // keeps playing if it already is
@@ -338,7 +370,7 @@ export class HoleScene extends ex.Scene {
     this.ballActor.actions.clearActions();
     this.ballActor.scale = ex.vec(1, 1);
     this.ballActor.graphics.opacity = 1;
-    this.ballActor.pos = this.ball.pos;
+    this.ballActor.pos = this.lifted(this.ball.pos);
   }
 
   private cancelAim() {
@@ -355,7 +387,23 @@ export class HoleScene extends ex.Scene {
     this.state = 'rolling';
     this.updateHud();
     sfx.putt(power);
-    if (this.strokes === 1) this.hintEl.actions.fade(0, 600);
+    this.snow?.shake(0.3 + 0.7 * power);
+    if (this.strokes === 1) this.hintEl?.actions.fade(0, 600);
+  }
+
+  /** Dev tool: move the ornament to `p` and get ready to putt from there. Strokes don't change. */
+  private placeBall(p: ex.Vector) {
+    if (this.state === 'sunk') return;
+    if (!this.course.onGround(p) || this.course.insideWall(p)) {
+      floatText(this, "Can't stand there", p, ROSE);
+      return;
+    }
+    this.ball.pos = p.clone();
+    this.ball.vel = ex.vec(0, 0);
+    this.lastRestPos = p.clone();
+    this.aim.power = 0;
+    this.state = 'ready';
+    this.showBall();
   }
 
   private showLights() {
@@ -403,6 +451,19 @@ export class HoleScene extends ex.Scene {
     const dt = Math.min(elapsedMs / 1000, 1 / 30);
     const world = this.course;
     world.advance(dt);
+    this.snow?.update(dt, world.time);
+    this.floats.forEach((f, i) => {
+      const body = world.floats[i];
+      const speed = body.vel.magnitude;
+      // Bobbing on the cocoa, leaning into the slide, squealing with joy while it's going fast.
+      const bob = Math.sin(world.time * 2.1 + i * 1.7);
+      f.actor.pos = body.pos.add(ex.vec(0, bob * 1.2));
+      f.actor.rotation = 0.07 * Math.sin(world.time * 1.6 + i) + Math.max(-0.35, Math.min(0.35, body.vel.x * 0.0008));
+      const wasWhee = f.whee > 0;
+      f.whee = speed > 90 ? 0.5 : Math.max(0, f.whee - dt);
+      if (f.whee > 0 !== wasWhee) f.actor.graphics.use(f.whee > 0 ? 'whee' : 'idle');
+      f.shadow.pos = body.pos.add(art.shadowOffset(f.radius).scale(0.6));
+    });
 
     // Moving parts
     (this.hole.movers ?? []).forEach((m, i) => {
@@ -438,14 +499,15 @@ export class HoleScene extends ex.Scene {
     }
 
     // Ball
-    if (this.state !== 'sunk' && this.state !== 'lost') this.ballActor.pos = this.ball.pos;
+    if (this.state !== 'sunk' && this.state !== 'lost') this.ballActor.pos = this.lifted(this.ball.pos);
 
+    // The shadow lies on the ground right under the ornament, which is raised with it on a hill.
     this.ballShadow.pos = this.ballActor.pos.add(art.shadowOffset(BALL_RADIUS));
     this.ballShadow.scale = this.ballActor.scale;
     this.ballShadow.graphics.opacity = this.ballActor.graphics.opacity;
 
     // Aim guide
-    this.aimActor.pos = this.ball.pos;
+    this.aimActor.pos = this.lifted(this.ball.pos);
     this.aimActor.graphics.isVisible = this.state === 'aiming';
 
     // Elf stands behind the ball, facing the shot, and steps away while it rolls.
@@ -454,9 +516,23 @@ export class HoleScene extends ex.Scene {
     this.elfActor.graphics.opacity = elfVisible ? Math.min(1, op + dt * 4) : Math.max(0, op - dt * 4);
     if (elfVisible) {
       const back = 30 + (this.state === 'aiming' ? this.aim.power * 14 : 0);
-      this.elfActor.pos = this.ball.pos.sub(this.aim.dir.scale(back));
+      this.elfActor.pos = this.lifted(this.ball.pos).sub(this.aim.dir.scale(back));
       this.elfActor.rotation = this.aim.dir.toAngle();
     }
+  }
+
+  /** Where to draw something standing on the ground at `p`: hills raise it up the screen. */
+  private lifted(p: ex.Vector): ex.Vector {
+    return p.sub(ex.vec(0, art.HILL_LIFT * this.heightAt(p)));
+  }
+
+  /** How high the ground is here, 0 (flat) to 1 (a hilltop). */
+  private heightAt(p: ex.Vector): number {
+    let h = 0;
+    for (const w of this.hole.wells ?? []) {
+      if (w.hill && w.strength < 0) h = Math.max(h, hillHeight(w.radius, p.distance(v(w.pos)), w.top));
+    }
+    return h;
   }
 
   private handle(events: WorldEvent[], dt: number) {
@@ -466,6 +542,7 @@ export class HoleScene extends ex.Scene {
           if (e.style === 'ribbon') sfx.ribbon();
           else sfx.wall(e.speed);
           if (e.speed > 550) this.camera.shake(3, 3, 120);
+          if (e.speed > 60) this.snow?.shake(e.speed / 800, this.ball.pos);
           break;
         case 'lip':
           sfx.lip(e.speed);
@@ -485,13 +562,15 @@ export class HoleScene extends ex.Scene {
           break;
         }
         case 'mover':
+        case 'float':
           if (this.state !== 'rolling' && e.speed < 80) {
             // A gentle nudge on a resting ornament just pushes it along.
             this.ball.vel = ex.vec(0, 0);
             this.lastRestPos = this.ball.pos.clone();
             break;
           }
-          sfx.wall(e.speed + 200);
+          if (e.type === 'float') sfx.squish(e.speed);
+          else sfx.wall(e.speed + 200);
           if (this.state !== 'rolling') {
             this.course.startRoll();
             this.aim.power = 0;
@@ -627,10 +706,10 @@ export class HoleScene extends ex.Scene {
     music.stinger('clear');
     this.ballActor.actions.clearActions();
     this.ballActor.actions
-      .moveTo({ pos: this.course.cup, duration: 120 })
+      .moveTo({ pos: this.lifted(this.course.cup), duration: 120 })
       .scaleTo({ scale: ex.vec(0.1, 0.1), duration: 260 })
       .callMethod(() => (this.ballActor.graphics.opacity = 0));
-    this.burst(this.course.cup, ['#ffd96b', '#ffffff', '#ff6b7f', '#6bffb0'], 36, 80, 340);
+    this.burst(this.lifted(this.course.cup), ['#ffd96b', '#ffffff', '#ff6b7f', '#6bffb0'], 36, 80, 340);
     const prevBest = loadProgress().best[this.hole.id];
     recordScore(this.hole.id, this.strokes);
     const newBest = prevBest !== undefined && this.strokes < prevBest;

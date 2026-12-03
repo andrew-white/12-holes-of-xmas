@@ -88,3 +88,25 @@ export function applyFriction(vel: Vector, dt: number, rolling: number, drag: nu
   const next = Math.max(0, speed - (rolling + drag * speed) * dt);
   return next === 0 ? vec(0, 0) : vel.scale(next / speed);
 }
+
+/**
+ * Two loose round bodies bumping: push them apart and bounce them, sharing the push by mass.
+ * Returns the impact speed along the line between them (0 if they weren't closing).
+ */
+export function collideBodies(a: Ball, b: Ball, massA: number, massB: number, restitution: number): number {
+  const d = a.pos.sub(b.pos);
+  const dist = d.magnitude;
+  const min = a.radius + b.radius;
+  if (dist >= min || dist < 1e-6) return 0;
+  const n = d.scale(1 / dist);
+  const share = 1 / massA + 1 / massB;
+  const overlap = min - dist;
+  a.pos = a.pos.add(n.scale((overlap * (1 / massA)) / share));
+  b.pos = b.pos.sub(n.scale((overlap * (1 / massB)) / share));
+  const vn = a.vel.sub(b.vel).dot(n);
+  if (vn >= 0) return 0;
+  const j = (-(1 + restitution) * vn) / share;
+  a.vel = a.vel.add(n.scale(j / massA));
+  b.vel = b.vel.sub(n.scale(j / massB));
+  return -vn;
+}

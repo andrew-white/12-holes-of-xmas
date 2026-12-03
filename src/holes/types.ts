@@ -24,7 +24,7 @@ export interface PlanetTheme {
   ringed?: boolean;
 }
 
-export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread' | 'gift' | 'blocks';
+export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread' | 'gift' | 'blocks' | 'cottage' | 'picket' | 'mug' | 'spoon';
 
 export interface WallDef {
   points: Point[];
@@ -33,7 +33,7 @@ export interface WallDef {
   /** Draw as a solid filled block (implies closed). */
   fill?: boolean;
   style?: WallStyle;
-  /** What a wall of toy blocks spells. */
+  /** What a wall of toy blocks spells; for a cottage, a seed for its colors. */
   label?: string;
   /** Bounciness. Default 0.78; ribbon walls default to 1.1. */
   restitution?: number;
@@ -49,7 +49,7 @@ export interface Bumper {
   art?: 'peppermint' | 'gumdrop' | 'house' | 'snowman' | 'top' | 'gear';
 }
 
-export type ZoneKind = 'ice' | 'snow' | 'tape' | 'conveyor' | 'wind';
+export type ZoneKind = 'ice' | 'snow' | 'tape' | 'conveyor';
 
 /** A patch of surface that changes friction and/or pushes the ball. */
 export interface ZoneDef {
@@ -67,6 +67,10 @@ export interface WellDef {
   radius: number;
   /** Pull in px/s² (negative pushes away, i.e. a hill). */
   strength: number;
+  /** A rounded hill (with a negative strength): gentle at the foot, steepest halfway up, easing over the shoulder. `strength` is the steepest push. */
+  hill?: boolean;
+  /** For a hill: the radius of a shallow dish on top, where a ball that only just makes it up comes to rest. */
+  top?: number;
   /** A ball that reaches the eye is flung out at `speed`, in a direction turning at `spin` rad/s. */
   eject?: { speed: number; spin: number };
   /** Inside this radius the ornament is lost (black hole event horizon). */
@@ -88,6 +92,18 @@ export interface MoverDef {
   well?: { radius: number; strength: number };
 }
 
+/**
+ * Something floating loose on the course that the ball can knock about, like a billiard ball. It
+ * slides until the drag of whatever it floats in stops it, and bounces off walls and other floats.
+ */
+export interface FloatDef {
+  pos: Point;
+  radius: number;
+  /** Relative to the ornament's 1. Default 1.5. */
+  mass?: number;
+  art: 'marshmallow';
+}
+
 /** Two linked chimneys. Roll into one, pop out of the other with the same velocity. */
 export interface TeleporterDef {
   a: Point;
@@ -103,13 +119,13 @@ export interface BridgeDef {
   phase?: number;
 }
 
-export type Decor = 'snowglobe' | 'workshop' | 'moontop' | 'luge' | 'wrapping' | 'gingerbread' | 'treetop';
+export type Decor = 'snowglobe' | 'workshop' | 'moontop' | 'luge' | 'wrapping' | 'gingerbread' | 'treetop' | 'mug';
 
 export interface HoleDef {
   id: number;
   name: string;
-  /** One-line flavor or hint shown at the bottom of the screen. */
-  tagline: string;
+  /** How to play, shown until the first putt. Only the first hole has any: working out each hole is part of the fun. */
+  instructions?: string;
   par: number;
   theme: PlanetTheme;
   tee: Point;
@@ -123,6 +139,7 @@ export interface HoleDef {
   zones?: ZoneDef[];
   wells?: WellDef[];
   movers?: MoverDef[];
+  floats?: FloatDef[];
   teleporters?: TeleporterDef[];
   bridges?: BridgeDef[];
   /** Whole-hole friction multiplier. Default 1. */

@@ -35,8 +35,8 @@ Each planet brings its own physics, with a Christmas skin on top:
 | 3 | Gift Warp | A gravity warp that bends putts and flings them from its eye |
 | 4 | The Puttcracker Sweet | Gingerbread walls to smash through |
 | 5 | Carol of the Belts | Conveyor belts that run off the edge, and marching toy drums |
-| 6 | Snow Globe | A snowy hill that pushes the ball away |
-| 7 | Cocoa Giant | Wind bands |
+| 6 | Over the Hill and Through the Snow | The cup sits on a snowy hilltop inside a village ring; every knock shakes up the snow |
+| 7 | We Wish You a 'Mallow Christmas | A giant mug of cocoa full of happy marshmallows that bump about like billiard balls; a huddle of them guards the cup |
 | 8 | Chimney Network | Chimneys that teleport between rooftops |
 | 9 | Coal Asteroid Belt | No walls; drifting coal |
 | 10 | The Black Hole | Black-hole gravity and Santa's sleigh on patrol |
@@ -107,5 +107,6 @@ documented at the top of that file. To try a change, edit a song and reload; to 
 
 ### Dev shortcuts
 
-Only on the dev server: `window.game` is the Excalibur engine, **U** on the map unlocks every hole, and
-**N** during a hole skips to the next one.
+Only on the dev server: `window.game` is the Excalibur engine, **U** on the map unlocks every hole,
+**N** during a hole skips to the next one, and **P** puts the ornament wherever the pointer is (no stroke
+counted), for practising one shot.

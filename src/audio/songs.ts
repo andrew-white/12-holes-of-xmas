@@ -17,6 +17,8 @@
  * Hole 3 is a club remix of "Jolly Old Saint Nicholas" (traditional, 1800s).
  * Hole 4 is a club remix of the "Dance of the Sugar Plum Fairy" and "Russian Dance" from Tchaikovsky's Nutcracker Suite (1892).
  * Hole 5 is a club remix of "Carol of the Bells" ("Shchedryk", Mykola Leontovych, 1916).
+ * Hole 6 is a club remix of "Over the River and Through the Wood" (Lydia Maria Child's 1844 poem, traditional tune).
+ * Hole 7 is a club remix of "We Wish You a Merry Christmas" (traditional English), in the same key as the sink jingle.
  * Waiting for a hole of its own: a remix of "Deck the Halls" (Welsh, traditional), saved as `deck`.
  * Hole 12 is a club remix of "Twinkle, Twinkle, Little Star" (French, 1700s) with a "Jingle Bells" tag.
  * The jingle for sinking a putt is the last line of "We Wish You a Merry Christmas" (traditional).
@@ -137,7 +139,40 @@ const FROM_EVERYWHERE = 'C6:3 C6:1 C6 D6:1 C6:1 G5:3 G5:1 G5 G5';
 const GAILY = 'D5:1 E5:1 F#5:1 G5:1 A5 Bb5 C6 D6:1 C6:3 Bb5'; // "gaily they ring"
 const BELL_TOLL = 'G6:4 D6:4 G6:4 D6:4 | F6:4 D6:4 F6:4 D6:4 | G6:4 Eb6:4 G6:4 Eb6:4 | G6:4 Eb6:4 C6:4 Eb6:4';
 
+// 7 We Wish You a 'Mallow Christmas: "We Wish You a Merry Christmas" (in G). Each 3/4 bar is squared into a
+// bouncy 4/4 bar on a 3-3-2 rhythm, so the tune skips along like marshmallows bumping.
+const WISH = `G5:6 G5:3 A5:3 G5:2 F#5:2 | E5:6 E5:6 E5:4 | A5:6 A5:3 B5:3 A5:2 G5:2 | F#5:6 D5:6 D5:4
+  | B5:6 B5:3 C6:3 B5:2 A5:2 | G5:6 E5:6 D5:2 D5:2 | E5:6 A5:6 F#5:4 | G5:12 D5:4`; // "...and a happy New Year! We"
+const WISH_LOW = `D5:6 D5:3 E5:3 D5:2 D5:2 | C5:6 C5:6 C5:4 | E5:6 E5:3 G5:3 E5:2 E5:2 | D5:6 A4:6 A4:4
+  | D#5:6 D#5:3 A5:3 D#5:2 F#5:2 | E5:6 B4:6 B4:2 B4:2 | C5:6 C5:2 F#5:4 D5:4 | B4:12 B4:4`;
+const WISH_CHORDS = 'G C A7 D B7 Em C+D G';
+const WISH_FILLS = 'r:16 | r:8 G5 C6 E6 C6 | r:16 | r:8 F#5 A5 D6 A5 | r:16 | r:8 E5 G5 B5 G5 | r:16 | r:4 D6 B5 G5 D6:1 B5:1 r:4';
+const HAPPY = 'E5:6 A5:6 F#5:4 | G5:16 | E5:6 A5:6 F#5:4 | G5:12 D5:4'; // "and a happy New Year"
+const BOUNCE = 'j.....j.....j...'; // sleigh bells on the 3-3-2
+
 // Building blocks for hole 12's remix of "Twinkle, Twinkle, Little Star" (in C).
+// 6 Over the Hill and Through the Snow: "Over the River and Through the Wood", its 6/8 trot squared into a 4/4 gallop.
+const RIVER = 'G5:2 G5:1 G5:1 G5:2 E5:1 F5:1 G5:3 G5:1 G5:3 G5:1'; // "Over the river and through the wood, to"
+const GRANDFATHER = 'C6:2 C6:1 C6:1 B5:3 A5:1 G5:7 G5:1'; // "grandfather's house we go; the"
+const HORSE = 'F5:2 F5:1 F5:1 F5:3 F5:1 E5:2 E5:1 E5:1 E5:2 E5:1 E5:1'; // "horse knows the way to carry the sleigh through the"
+const DRIFTED = 'D5:3 D5:1 D5:3 D5:1 E5:3 D5:1 G5:4'; // "white and drifted snow"
+const STINGS = 'C6:3 C6:1 C6:3 B5:1 B5:3 A5:1 G5:3 E5:1'; // "it stings the toes and bites the nose, as"
+const GROUND = 'C5:2 D5:1 E5:1 E5:2 F5:1 E5:1 D5:2 C5:6'; // "over the ground we go"
+const OVER_THE_RIVER = `${RIVER} | ${GRANDFATHER} | ${HORSE} | ${DRIFTED} | ${RIVER} | ${GRANDFATHER} | ${STINGS} | ${GROUND}`;
+const OVER_THE_RIVER_LOW = [
+  'E5:2 E5:1 E5:1 E5:2 C5:1 D5:1 E5:3 E5:1 E5:3 E5:1',
+  'A5:2 A5:1 A5:1 G5:3 E5:1 E5:7 E5:1',
+  'D5:2 D5:1 D5:1 D5:3 D5:1 C5:2 C5:1 C5:1 C5:2 C5:1 C5:1',
+  'A4:3 A4:1 A4:3 A4:1 B4:3 B4:1 D5:4',
+  'E5:2 E5:1 E5:1 E5:2 C5:1 D5:1 E5:3 E5:1 E5:3 E5:1',
+  'A5:2 A5:1 A5:1 G5:3 E5:1 E5:7 E5:1',
+  'A5:3 A5:1 A5:3 G5:1 G5:3 F5:1 D5:3 C5:1',
+  'G4:2 G4:1 C5:1 C5:2 C5:1 C5:1 B4:2 G4:6',
+].join(' | ');
+const RIVER_CHORDS = 'C Am+C G7+C Dm+G C Am+C F+G7 C';
+const RIVER_FILLS = 'r:16 | r:8 E6 C6 G5 E5 | r:16 | r:8 B5 G5 D5 B4 | r:16 | r:8 E6 C6 G5 E5 | r:16 | r:8 G5 C6 E6 G6';
+const TROT = 'h..hh..hh..hh..h'; // hooves: the same long-short gallop as the tune
+
 const TWINKLE = 'C5 C5 G5 G5 A5 A5 G5:4 | F5 F5 E5 E5 D5 D5 C5:4';
 const UP_ABOVE = 'G5 G5 F5 F5 E5 E5 D5:4';
 const JINGLE_TAG = 'E5 E5 E5:4 E5 E5 E5:4 | E5 G5 C5:3 D5:1 E5:8'; // a wink at "Jingle Bells"
@@ -468,34 +503,98 @@ export const SONGS = {
     ],
   },
 
-  // 6 Snow Globe: a music-box waltz.
+  // 6 Over the Hill and Through the Snow: a galloping club remix of "Over the River and Through the Wood".
+  // Verse, a snow-globe breakdown, a build, then the drop twice (harmonised the second time).
   hole6: {
-    bpm: 150,
-    meter: 3,
-    chords: 'Eb Bb Cm Ab Eb Bb Ab+Bb Eb',
+    bpm: 128,
+    chords: `
+      ${RIVER_CHORDS}
+      Am C Am G
+      C F G G7+r
+      ${RIVER_CHORDS}
+      ${RIVER_CHORDS}`,
     lead: `
-      G5:4 Bb5:4 Eb6:4      | D6:6 C6:2 Bb5:4      | C6:4 Eb6:4 G6:4      | F6:6 Eb6:2 C6:4
-      Bb5:4 G5:4 Eb5:4      | F5:4 Bb5:4 D6:4      | C6:4 Ab5:2 D6:4 F5:2 | Eb6:12`,
-    leadDuty: 0.125,
+      ${OVER_THE_RIVER}
+      C6:8 B5:4 A5:4 | G5:16 | A5:8 G5:4 E5:4 | D5:16
+      G5:4 G5:4 G5:8 | A5:4 A5:4 A5:8 | ${rep('B5', 8)} | ${rep('D6:1', 8)} r:8
+      ${OVER_THE_RIVER}
+      ${OVER_THE_RIVER}`,
+    counter: `
+      ${RIVER_FILLS}
+      r:8 E6 C6 A5 E5 | r:8 G6 E6 C6 G5 | r:8 E6 C6 A5 E5 | r:8 D6 B5 G5 D5
+      E5:4 E5:4 E5:8 | C5:4 C5:4 C5:8 | ${rep('D5', 8)} | ${rep('B5:1', 8)} r:8
+      ${RIVER_FILLS}
+      ${OVER_THE_RIVER_LOW}`,
+    leadDuty: 0.5,
+    counterDuty: 0.125,
     echo: true,
-    arp: 'stab',
-    bass: 'waltz',
-    drums: ['j...h...h...'],
-    volume: 1.5, // the sparse waltz reads quieter than the rest
+    sections: [
+      // Verse: a trotting horse
+      { bars: 8, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${TROT}/${BELLS}`, `${KICK}/${CLAP}/${TROT}/........s.s.ssss`) },
+      // Breakdown: inside the globe, snow settling
+      { bars: 4, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x.......j.......', 'j.......j.......', 'j.......j.......', 'j...j...j.j.jjjj'] },
+      // Build
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // Drop: the tune twice, harmonised the second time
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${TROT}`), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${TROT}`), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
-  // 7 Cocoa Giant: warm and funky.
+  // 7 We Wish You a 'Mallow Christmas: the tune bouncing along, a "happy New Year" breakdown, then the drop
+  // twice, harmonised the second time.
   hole7: {
-    bpm: 124,
-    swing: 0.12,
-    chords: 'Bb Gm Eb F Bb Gm Cm+F Bb',
+    bpm: 126,
+    chords: `
+      ${WISH_CHORDS}
+      C+D G C+D G
+      G C Em D7
+      ${WISH_CHORDS}
+      ${WISH_CHORDS}`,
     lead: `
-      r D5 F5 r Bb5:4 A5 Bb5     | r G5 Bb5 D6:4 C6 Bb5 G5    | G5 Bb5 Eb6:3 D6:1 C6:4 Bb5:4 | A5:4 C6 A5 F5:8
-      D6 r D6 F6:4 D6 C6 Bb5     | Bb5 r G5 Bb5:4 D6:4 r      | Eb6:4 C6:4 F6:4 A5:4       | Bb5:6 F5:2 Bb5:4 r:4`,
-    leadDuty: 0.25,
-    arp: 'stab',
-    bass: 'funk',
-    drums: withFill('k..hs.hkk.h.s.hh', 'k..hs.hkk.s.ssjj'),
+      ${WISH}
+      ${HAPPY}
+      ${rep('D5:4', 4)} | ${rep('G5:4', 4)} | ${rep('B5', 8)} | ${rep('D6:1', 8)} r:4 D5:4
+      ${WISH}
+      ${WISH}`,
+    counter: `
+      ${WISH_FILLS}
+      r:16 | r:8 B5 G5 D5 B4 | r:16 | r:8 D6 B5 G5 r
+      ${rep('B4:4', 4)} | ${rep('E5:4', 4)} | ${rep('G5', 8)} | ${rep('A5:1', 8)} r:8
+      ${WISH_FILLS}
+      ${WISH_LOW}`,
+    leadDuty: 0.5,
+    counterDuty: 0.125,
+    echo: true,
+    sections: [
+      // Verse: the tune, skipping along
+      { bars: 8, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/h.h.h.h.h.h.h.h./${BOUNCE}`, `${KICK}/${CLAP}/${BOUNCE}/........s.s.ssss`) },
+      // Breakdown: "and a happy New Year", quietly
+      { bars: 4, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x.......j.......', 'j.......j.......', 'j.......j.......', 'j...j...j.j.jjjj'] },
+      // Build
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // Drop
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${BOUNCE}`), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${BOUNCE}`), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
   // 8 Chimney Network: rooftop sneaking, with a bell-like ostinato.

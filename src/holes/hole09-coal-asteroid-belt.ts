@@ -4,7 +4,6 @@ import type { HoleDef } from './types';
 export const hole09: HoleDef = {
   id: 9,
   name: 'Coal Asteroid Belt',
-  tagline: 'No walls out here. Fall off the edge and your ornament shatters (+1).',
   par: 3,
   theme: {
     surface: '#4a4458',

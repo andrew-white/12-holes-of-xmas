@@ -5,7 +5,6 @@ import type { HoleDef } from './types';
 export const hole08: HoleDef = {
   id: 8,
   name: 'Chimney Network',
-  tagline: 'Roll into a chimney to pop out of its matching twin. Watch the colors!',
   par: 4,
   theme: {
     surface: '#3b4a6b',

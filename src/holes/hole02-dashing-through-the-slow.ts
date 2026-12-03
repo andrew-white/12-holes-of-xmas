@@ -10,7 +10,6 @@ import type { HoleDef } from './types';
 export const hole02: HoleDef = {
   id: 2,
   name: 'Dashing Through the Slow',
-  tagline: 'Ice hardly slows you down. Deep snow really does!',
   par: 3,
   theme: {
     surface: '#b5e0f7',

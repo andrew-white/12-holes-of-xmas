@@ -5,7 +5,6 @@ import type { HoleDef } from './types';
 export const hole11: HoleDef = {
   id: 11,
   name: 'Aurora Planet',
-  tagline: "Light bridges blink on and off. Time your putt, and don't stop on one!",
   par: 3,
   theme: {
     surface: '#1c2b3a',

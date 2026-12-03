@@ -3,6 +3,7 @@ import type { HoleDef, MoverDef, Point, WallDef, WallStyle, ZoneKind } from '../
 import {
   type Ball,
   applyFriction,
+  collideBodies,
   collideCapsule,
   collideCircle,
   collideSegment,
@@ -14,6 +15,12 @@ export const BALL_RADIUS = 11;
 export const CUP_RADIUS = 17;
 export const ROLLING_RESISTANCE = 140; // px/s² constant deceleration
 const DRAG = 0.55; // 1/s proportional deceleration
+
+// Floats (loose things the ball knocks about, like marshmallows in cocoa)
+const FLOAT_DRAG = 1.5; // 1/s: the liquid slows them
+const FLOAT_RESIST = 25; // px/s², so they do come to a stop
+const FLOAT_STOP = 4; // px/s
+const FLOAT_BOUNCE = { ball: 0.85, float: 0.75, wall: 0.55 }; // springy: an ornament that hits one head-on bounces back
 const STOP_SPEED = 5;
 const SLOW_SPEED = 30; // below this for SLOW_TIME, call it stopped (prevents endless creeping)
 const SLOW_TIME = 0.8;
@@ -40,8 +47,8 @@ const BREAK_MIN_SPEED = 120;
 const SMASH_SPEED = 480; // a hit this hard breaks a breakable wall outright
 const SMASH_KEEP = 0.62; // share of speed a ball keeps when it breaks through
 
-const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6, gift: 0.7, blocks: 0.75 };
-const ZONE_FRICTION: Record<ZoneKind, number> = { ice: 0.25, snow: 14, tape: 4.5, conveyor: 1, wind: 1 };
+const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6, gift: 0.7, blocks: 0.75, cottage: 0.6, picket: 0.55, mug: 0.6, spoon: 0.72 };
+const ZONE_FRICTION: Record<ZoneKind, number> = { ice: 0.25, snow: 14, tape: 4.5, conveyor: 1 };
 
 export const v = (p: Point) => vec(p[0], p[1]);
 
@@ -66,6 +73,7 @@ export type WorldEvent =
   | { type: 'bumper'; index: number; speed: number }
   | { type: 'lip'; speed: number }
   | { type: 'mover'; index: number; speed: number }
+  | { type: 'float'; index: number; speed: number }
   | { type: 'crack'; wall: number }
   | { type: 'break'; wall: number }
   | { type: 'teleport'; from: Vector; to: Vector }
@@ -91,6 +99,8 @@ interface RuntimeWell {
   radius: number;
   strength: number;
   core: number;
+  hill: boolean;
+  top: number;
   eject?: { speed: number; spin: number };
 }
 
@@ -98,6 +108,31 @@ interface RuntimeWell {
  * Inside this distance a well pulls harder than friction can hold, so a ball
  * can't come to rest there (0 if it never overpowers friction).
  */
+const WELL_EYE = 24; // inside this a well's pull eases off, so balls can settle in the middle
+const HILL_DISH = 0.35; // how hard a hill's dish pulls in, as a share of its slope's push
+
+/**
+ * Push of a hill (in units of its strength) at `dist` from its middle; positive is outward.
+ * The slope is half a sine wave from the dish's rim to the foot; the dish pulls gently inward.
+ */
+function hillSlope(radius: number, dist: number, top: number): number {
+  if (dist >= radius) return 0;
+  if (dist < top) return -HILL_DISH * Math.sin((Math.PI * dist) / top);
+  return Math.sin((Math.PI * (dist - top)) / (radius - top));
+}
+
+/**
+ * Height of a hill at `dist` from its middle, from 0 (the flat) to 1 (the dish's rim): the
+ * integral of hillSlope, so the drawn hill matches the one the ball feels. The dish dips below 1.
+ */
+export function hillHeight(radius: number, dist: number, top = 0): number {
+  if (dist >= radius) return 0;
+  const span = radius - top;
+  const slope = (span / Math.PI) * (1 + Math.cos((Math.PI * (Math.max(dist, top) - top)) / span));
+  const dish = dist < top ? ((HILL_DISH * top) / Math.PI) * (1 + Math.cos((Math.PI * dist) / top)) : 0;
+  return (slope - dish) / ((2 * span) / Math.PI);
+}
+
 export function noRestRadius(radius: number, strength: number): number {
   return strength > ROLLING_RESISTANCE ? radius * (1 - ROLLING_RESISTANCE / strength) : 0;
 }
@@ -147,6 +182,8 @@ export class CourseWorld {
   readonly lights: { pos: Vector; lit: boolean }[];
   poses: Pose[] = [];
   private prevPoses: Pose[] = [];
+  /** Loose floating bodies, where they are now (they stay put between putts). */
+  floats: (Ball & { mass: number })[] = [];
   private frameDt = 1 / 60;
   private teleportLock: Vector | null = null;
   private slowTime = 0;
@@ -177,7 +214,7 @@ export class CourseWorld {
       friction: z.friction ?? ZONE_FRICTION[z.kind],
       force: z.force ? v(z.force) : Vector.Zero,
     }));
-    this.staticWells = (hole.wells ?? []).map((w) => ({ pos: v(w.pos), radius: w.radius, strength: w.strength, core: w.core ?? 0, eject: w.eject }));
+    this.staticWells = (hole.wells ?? []).map((w) => ({ pos: v(w.pos), radius: w.radius, strength: w.strength, core: w.core ?? 0, hill: !!w.hill, top: w.top ?? 0, eject: w.eject }));
     this.bridges = (hole.bridges ?? []).map((b) => ({ poly: b.poly.map(v), period: b.period, on: b.on, phase: b.phase ?? 0 }));
     this.teleporters = (hole.teleporters ?? []).map((t) => ({ a: v(t.a), b: v(t.b) }));
 
@@ -221,6 +258,7 @@ export class CourseWorld {
     }
     this.poses = (this.hole.movers ?? []).map((m) => moverPose(m, 0));
     this.prevPoses = this.poses;
+    this.floats = (this.hole.floats ?? []).map((f) => ({ pos: v(f.pos), vel: vec(0, 0), radius: f.radius, mass: f.mass ?? 1.5 }));
   }
 
   /** Advance the clock and move the moving parts. Call once per frame. */
@@ -229,6 +267,45 @@ export class CourseWorld {
     this.frameDt = Math.max(dt, 1e-4);
     this.prevPoses = this.poses;
     this.poses = (this.hole.movers ?? []).map((m) => moverPose(m, this.time));
+    this.moveFloats(dt);
+  }
+
+  /** Floats slide, bounce off walls and each other, and slow to a stop. */
+  private moveFloats(dt: number) {
+    const fastest = this.floats.reduce((m, f) => Math.max(m, f.vel.magnitude), 0);
+    if (fastest === 0) return;
+    const steps = Math.min(20, Math.max(1, Math.ceil((fastest * dt) / 6)));
+    const h = dt / steps;
+    for (let s = 0; s < steps; s++) {
+      for (const f of this.floats) f.pos = f.pos.add(f.vel.scale(h));
+      for (const f of this.floats) {
+        for (const w of this.walls) {
+          if (w.broken) continue;
+          const n = w.points.length;
+          for (let k = 0; k < (w.closed ? n : n - 1); k++) collideSegment(f, w.points[k], w.points[(k + 1) % n], FLOAT_BOUNCE.wall);
+        }
+        for (const b of this.bumpers) collideCircle(f, b.pos, b.radius, b.restitution);
+      }
+      for (let i = 0; i < this.floats.length; i++) {
+        for (let j = i + 1; j < this.floats.length; j++) {
+          const a = this.floats[i];
+          const b = this.floats[j];
+          collideBodies(a, b, a.mass, b.mass, FLOAT_BOUNCE.float);
+        }
+      }
+    }
+    for (const f of this.floats) {
+      f.vel = applyFriction(f.vel, dt, FLOAT_RESIST, FLOAT_DRAG);
+      if (f.vel.magnitude < FLOAT_STOP) f.vel = vec(0, 0);
+    }
+  }
+
+  /** The ball against every float. Records the hardest hit on each in `hits`. */
+  private collideFloats(ball: Ball, hits: Map<number, number>) {
+    this.floats.forEach((f, i) => {
+      const hit = collideBodies(ball, f, 1, f.mass, FLOAT_BOUNCE.ball);
+      if (hit > 0) hits.set(i, Math.max(hits.get(i) ?? 0, hit));
+    });
   }
 
   // ---- Queries -----------------------------------------------------------
@@ -257,7 +334,7 @@ export class CourseWorld {
   wells(): RuntimeWell[] {
     const out = [...this.staticWells];
     (this.hole.movers ?? []).forEach((m, i) => {
-      if (m.well) out.push({ pos: this.poses[i].pos, radius: m.well.radius, strength: m.well.strength, core: 0 });
+      if (m.well) out.push({ pos: this.poses[i].pos, radius: m.well.radius, strength: m.well.strength, core: 0, hill: false, top: 0 });
     });
     return out;
   }
@@ -265,6 +342,11 @@ export class CourseWorld {
   /** The cup is shut until every star is lit. */
   get cupOpen(): boolean {
     return this.lights.every((l) => l.lit);
+  }
+
+  /** Is this point inside a solid block (a filled wall that's still standing)? */
+  insideWall(p: Vector): boolean {
+    return this.walls.some((w) => !w.broken && w.def.fill && pointInPolygon(p, w.points));
   }
 
   /** Is this point in a snowdrift? */
@@ -288,9 +370,11 @@ export class CourseWorld {
       const d = w.pos.sub(p);
       const dist = d.magnitude;
       if (dist < w.radius && dist > 1e-3) {
-        // Linear falloff to the edge, softened at the very center so balls can settle.
+        // Wells fall off linearly to the edge (softened at the very center so balls can settle); hills are rounded.
         if (w === this.ejectedFrom) continue; // it's being flung clear
-        const mag = w.strength * (1 - dist / w.radius) * Math.min(1, dist / 24);
+        const mag = w.hill
+          ? w.strength * hillSlope(w.radius, dist, w.top)
+          : w.strength * (1 - dist / w.radius) * Math.min(1, dist / WELL_EYE);
         acc = acc.add(d.scale(mag / dist));
       }
     }
@@ -334,6 +418,9 @@ export class CourseWorld {
   stepResting(ball: Ball): WorldEvent[] {
     const events: WorldEvent[] = [];
     this.collideMovers(ball, events);
+    const floatHits = new Map<number, number>();
+    this.collideFloats(ball, floatHits);
+    floatHits.forEach((speed, index) => events.push({ type: 'float', index, speed }));
     if (!this.onGround(ball.pos)) events.push({ type: 'lost', reason: 'space' });
     return events;
   }
@@ -413,6 +500,7 @@ export class CourseWorld {
     let wallHit = 0;
     let wallStyle: WallStyle = 'candy';
     const bumperHits = new Map<number, number>();
+    const floatHits = new Map<number, number>();
     const cracked = new Set<number>(); // walls already damaged this step
 
     let lipHit = 0;
@@ -469,11 +557,13 @@ export class CourseWorld {
       });
 
       this.collideMovers(ball, events);
+      this.collideFloats(ball, floatHits);
     }
 
     if (wallHit > 0) events.push({ type: 'wall', speed: wallHit, style: wallStyle });
     if (lipHit > 0) events.push({ type: 'lip', speed: lipHit });
     bumperHits.forEach((speed, index) => events.push({ type: 'bumper', index, speed }));
+    floatHits.forEach((speed, index) => events.push({ type: 'float', index, speed }));
     // Warps
     if (this.ejectedFrom && ball.pos.distance(this.ejectedFrom.pos) > this.ejectedFrom.radius) this.ejectedFrom = null;
     for (const w of this.staticWells) {
@@ -518,7 +608,7 @@ export class CourseWorld {
       events.push({ type: 'lost', reason: 'space' });
       return events;
     }
-    if (this.walls.some((w) => !w.broken && w.def.fill && pointInPolygon(ball.pos, w.points))) {
+    if (this.insideWall(ball.pos)) {
       events.push({ type: 'glitch' });
       return events;
     }

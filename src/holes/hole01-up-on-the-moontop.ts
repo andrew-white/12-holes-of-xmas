@@ -4,7 +4,7 @@ import type { HoleDef } from './types';
 export const hole01: HoleDef = {
   id: 1,
   name: 'Up on the Moontop',
-  tagline: 'Drag back from anywhere, then let go to putt.',
+  instructions: 'Drag back from anywhere, then let go to putt.',
   par: 3,
   theme: {
     surface: '#f4eef2',

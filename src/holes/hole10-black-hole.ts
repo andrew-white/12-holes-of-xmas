@@ -5,7 +5,6 @@ import type { HoleDef } from './types';
 export const hole10: HoleDef = {
   id: 10,
   name: 'The Black Hole',
-  tagline: "Don't get pulled into the black hole! Santa's sleigh is on patrol.",
   par: 4,
   theme: {
     surface: '#140f24',

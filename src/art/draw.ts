@@ -2,6 +2,8 @@ import * as ex from 'excalibur';
 import { drawLine, lineWidth } from './lettering';
 import { drawFloor, drawSurroundings } from './scenery';
 import type { HoleDef, PlanetTheme, Point, WallStyle, ZoneDef } from '../holes/types';
+import { hillHeight } from '../course/world';
+import { drawCocoa, drawLipShadow, drawMugBody, drawMugLip, drawSpoon, drawSpoonBowl, mugOf } from './mug';
 
 /**
  * All art is drawn procedurally with the 2D canvas API and wrapped in
@@ -263,7 +265,8 @@ function perimeter(pts: Point[], closed: boolean) {
   return sum;
 }
 
-const wallWidth = (style: WallStyle) => (style === 'gingerbread' ? 20 : style === 'gift' || style === 'blocks' ? 3 : 14);
+const wallWidth = (style: WallStyle) =>
+  style === 'gingerbread' ? 20 : style === 'gift' || style === 'blocks' || style === 'cottage' || style === 'spoon' ? 3 : style === 'picket' ? 5 : 14;
 const wallHeight = (style: WallStyle) => (style === 'gift' || style === 'blocks' ? 16 : WALL_HEIGHT);
 
 /**
@@ -332,6 +335,183 @@ function drawBlocks(ctx: CanvasRenderingContext2D, pts: Point[], label: string) 
   ctx.restore();
 }
 
+const COTTAGE_LOOKS = [
+  { wall: '#efe0c4', roof: '#b8322a' },
+  { wall: '#dce6ee', roof: '#2e6fb0' },
+  { wall: '#f1d6b4', roof: '#2f7d4f' },
+  { wall: '#efe0c4', roof: '#7a4a9c' },
+];
+
+/**
+ * A cottage seen from above: plaster walls with lit windows, a pitched roof under a blanket of
+ * snow, and a chimney. `pts` is the footprint from `ringBox`: inner-left, inner-right, outer-right,
+ * outer-left (the ridge runs along the long side).
+ */
+function drawCottage(ctx: CanvasRenderingContext2D, pts: Point[], seed: number) {
+  const look = COTTAGE_LOOKS[seed % COTTAGE_LOOKS.length];
+  const H = 17; // wall height
+  const [p0, p1, , p3] = pts;
+  const cx = pts.reduce((a, p) => a + p[0], 0) / 4;
+  const cy = pts.reduce((a, p) => a + p[1], 0) / 4;
+  const long = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+  const deep = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]);
+  const t: Point = [(p1[0] - p0[0]) / long, (p1[1] - p0[1]) / long];
+  const u: Point = [(p3[0] - p0[0]) / deep, (p3[1] - p0[1]) / deep];
+  const P = (a: number, b: number, lift = 0): Point => [cx + t[0] * a + u[0] * b, cy + t[1] * a + u[1] * b - lift];
+  ctx.save();
+  ctx.lineJoin = 'round';
+
+  // Window light spilling onto the snow.
+  for (const side of [-1, 1]) {
+    for (const along of [-0.25, 0.25]) {
+      const [x, y] = P(along * long, side * (deep / 2 + 10));
+      const g = ctx.createRadialGradient(x, y + H * 0.6, 0, x, y + H * 0.6, 26);
+      g.addColorStop(0, 'rgba(255, 186, 84, 0.42)');
+      g.addColorStop(1, 'rgba(255, 186, 84, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - 26, y + H * 0.6 - 26, 52, 52);
+    }
+  }
+
+  // Walls, extruded downward like every other wall.
+  for (let dy = H; dy > 0; dy--) {
+    ctx.save();
+    ctx.translate(0, dy);
+    tracePolygon(ctx, pts);
+    ctx.fillStyle = shade(look.wall, -0.1 - 0.32 * (dy / H));
+    ctx.fill();
+    ctx.restore();
+  }
+  // Windows on the faces we can see (those facing down the screen).
+  for (let i = 0; i < 4; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % 4];
+    const ex_ = b[0] - a[0];
+    const ey = b[1] - a[1];
+    const len = Math.hypot(ex_, ey);
+    const nx = -ey / len; // outward normal (ringBox winds counterclockwise on screen)
+    const ny = ex_ / len;
+    if (ny < 0.25) continue;
+    const count = len > 50 ? 2 : 1;
+    for (let k = 0; k < count; k++) {
+      const f = count === 1 ? 0.5 : 0.3 + 0.4 * k;
+      const w = Math.min(0.13, 9 / len);
+      const q = (s: number, dy: number): Point => [a[0] + ex_ * s + nx * 0.5, a[1] + ey * s + ny * 0.5 + dy];
+      const quad = [q(f - w, 4), q(f + w, 4), q(f + w, 12), q(f - w, 12)];
+      ctx.save();
+      ctx.shadowColor = '#ffc35a';
+      ctx.shadowBlur = 8;
+      tracePolygon(ctx, quad);
+      ctx.fillStyle = '#ffd98a';
+      ctx.fill();
+      ctx.restore();
+      tracePolygon(ctx, quad);
+      ctx.strokeStyle = shade(look.wall, -0.6);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+  tracePolygon(ctx, pts);
+  ctx.strokeStyle = 'rgba(20, 8, 24, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Roof: two planes meeting at a raised ridge, overhanging the walls a little.
+  const L = long / 2 + 4;
+  const D = deep / 2 + 4;
+  const lift = 7;
+  const ridge = [P(-L, 0, lift), P(L, 0, lift)];
+  const light = Math.SQRT1_2;
+  for (const side of [-1, 1]) {
+    const plane = [P(-L, side * D), P(L, side * D), ridge[1], ridge[0]];
+    tracePolygon(ctx, plane);
+    ctx.fillStyle = look.roof;
+    ctx.fill();
+    // Snow over all but a strip of the eaves; the plane facing the light is brighter.
+    const lit = -(u[0] * side + u[1] * side) * light; // -1..1
+    const snow = [P(-L + 2, side * (D - 4)), P(L - 2, side * (D - 4)), P(L - 2, 0, lift), P(-L + 2, 0, lift)];
+    tracePolygon(ctx, snow);
+    ctx.fillStyle = lit > 0 ? '#ffffff' : lit > -0.5 ? '#e8f0fa' : '#d3dfef';
+    ctx.fill();
+    // A soft, lumpy edge where the snow ends.
+    ctx.fillStyle = ctx.fillStyle as string;
+    for (let k = 0; k <= 6; k++) {
+      const [x, y] = P(-L + 4 + ((2 * L - 8) * k) / 6, side * (D - 4));
+      ctx.beginPath();
+      ctx.arc(x, y, 2.6 + (k % 2) * 0.8, 0, TAU);
+      ctx.fill();
+    }
+    tracePolygon(ctx, plane);
+    ctx.strokeStyle = shade(look.roof, -0.45);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(...ridge[0]);
+  ctx.lineTo(...ridge[1]);
+  ctx.strokeStyle = 'rgba(120, 140, 185, 0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Chimney, on the outer plane toward one end.
+  const [chx, chy] = P(long * (seed % 2 ? 0.24 : -0.24), D * 0.45, lift * 0.55);
+  ctx.fillStyle = '#7d2e24';
+  ctx.fillRect(chx - 5, chy - 4, 10, 10);
+  ctx.fillStyle = '#9c3b2e';
+  ctx.fillRect(chx - 5, chy - 9, 10, 7);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(chx - 6.5, chy - 11, 13, 4.5, 2);
+  ctx.fill();
+  ctx.fillStyle = '#2a1410';
+  ctx.fillRect(chx - 3, chy - 9.5, 6, 3);
+  ctx.restore();
+}
+
+/** A white picket fence along a path: two rails with pointed pickets standing on them. */
+function drawPicket(ctx: CanvasRenderingContext2D, pts: Point[]) {
+  const H = 11;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [dy, color] of [[8, '#a8987a'], [3.5, '#c9bb9b']] as const) {
+    ctx.save();
+    ctx.translate(0, dy);
+    tracePolygon(ctx, pts, false);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Pickets every few px, drawn top to bottom so nearer ones overlap.
+  const posts: Point[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i];
+    const [bx, by] = pts[i + 1];
+    const len = Math.hypot(bx - ax, by - ay);
+    const n = Math.max(1, Math.round(len / 7.5));
+    for (let k = i === 0 ? 0 : 1; k <= n; k++) posts.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
+  }
+  posts.sort((a, b) => a[1] - b[1]);
+  for (const [x, y] of posts) {
+    ctx.fillStyle = '#d6ccb4';
+    ctx.fillRect(x - 2.3, y, 4.6, H);
+    ctx.fillStyle = '#fffdf5';
+    ctx.beginPath();
+    ctx.moveTo(x - 2.3, y + 1.5);
+    ctx.lineTo(x - 2.3, y - 1.5);
+    ctx.lineTo(x, y - 4);
+    ctx.lineTo(x + 2.3, y - 1.5);
+    ctx.lineTo(x + 2.3, y + 1.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(70, 50, 40, 0.4)';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(x - 2.3, y, 4.6, H);
+  }
+  ctx.restore();
+}
+
 /** A raised wall: side faces extruded downward, then a lit top. */
 function drawWall(
   ctx: CanvasRenderingContext2D,
@@ -344,6 +524,31 @@ function drawWall(
 ) {
   if (style === 'blocks') {
     drawBlocks(ctx, pts, label);
+    return;
+  }
+  if (style === 'cottage') {
+    drawCottage(ctx, pts, Number(label) || 0);
+    return;
+  }
+  if (style === 'picket') {
+    drawPicket(ctx, pts);
+    return;
+  }
+  if (style === 'mug') {
+    drawMugLip(ctx, mugOf(pts));
+    return;
+  }
+  if (style === 'spoon') {
+    drawSpoon(ctx, pts);
+    // The bowl is every point but the handle's two on each side.
+    const bowl = pts.slice(2, -2);
+    const bx = bowl.reduce((a, p) => a + p[0], 0) / bowl.length;
+    const by = bowl.reduce((a, p) => a + p[1], 0) / bowl.length;
+    const tip = [(pts[0][0] + pts[pts.length - 1][0]) / 2, (pts[0][1] + pts[pts.length - 1][1]) / 2];
+    const angle = Math.atan2(by - tip[1], bx - tip[0]);
+    const along = bowl.map(([x, y]) => Math.abs((x - bx) * Math.cos(angle) + (y - by) * Math.sin(angle)));
+    const across = bowl.map(([x, y]) => Math.abs(-(x - bx) * Math.sin(angle) + (y - by) * Math.cos(angle)));
+    drawSpoonBowl(ctx, bx, by, angle, Math.max(...along), Math.max(...across));
     return;
   }
   ctx.save();
@@ -565,40 +770,6 @@ function drawZone(ctx: CanvasRenderingContext2D, z: ZoneDef, seed: number) {
       ctx.fillRect(b.x, b.y, b.w, b.h);
       break;
     }
-    case 'wind': {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-      ctx.fillRect(b.x, b.y, b.w, b.h);
-      const f = z.force ?? [1, 0];
-      const ang = Math.atan2(f[1], f[0]);
-      const ux = Math.cos(ang);
-      const uy = Math.sin(ang);
-      ctx.lineCap = 'round';
-      // Wispy streaks
-      ctx.strokeStyle = 'rgba(255, 245, 230, 0.45)';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < (b.w * b.h) / 3000; i++) {
-        const x = b.x + rand() * b.w;
-        const y = b.y + rand() * b.h;
-        const len = 24 + rand() * 36;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.quadraticCurveTo(x + ux * len * 0.5 - uy * 5, y + uy * len * 0.5 + ux * 5, x + ux * len, y + uy * len);
-        ctx.stroke();
-      }
-      // Arrowheads in a loose grid show the direction at a glance
-      ctx.strokeStyle = 'rgba(255, 245, 230, 0.7)';
-      ctx.lineWidth = 3;
-      for (let y = b.y + 40; y < b.y + b.h; y += 80) {
-        for (let x = b.x + 60 + ((y / 80) % 2) * 60; x < b.x + b.w; x += 160) {
-          ctx.beginPath();
-          ctx.moveTo(x - ux * 8 - uy * 8, y - uy * 8 + ux * 8);
-          ctx.lineTo(x + ux * 4, y + uy * 4);
-          ctx.lineTo(x - ux * 8 + uy * 8, y - uy * 8 - ux * 8);
-          ctx.stroke();
-        }
-      }
-      break;
-    }
   }
   ctx.restore();
   // Soft edge
@@ -705,7 +876,7 @@ export function shadowOffset(radius: number): ex.Vector {
   return ex.vec(SHADOW_X * k, SHADOW_Y * k);
 }
 
-const edgeStyleOf = (hole: HoleDef): WallStyle => (hole.decor === 'snowglobe' ? 'glass' : 'candy');
+const edgeStyleOf = (hole: HoleDef): WallStyle => (hole.decor === 'snowglobe' ? 'glass' : hole.decor === 'mug' ? 'mug' : 'candy');
 /** Breakable walls are left out: they're their own actors. */
 const fixedWallsOf = (hole: HoleDef) => (hole.walls ?? []).filter((w) => !w.breakable);
 
@@ -719,6 +890,7 @@ export function course(hole: HoleDef): ex.Canvas {
       ctx.lineJoin = 'round';
 
       drawSurroundings(ctx, hole.decor);
+      if (hole.decor === 'mug') drawMugBody(ctx, mugOf(hole.ground[0]));
       if (hole.decor === 'snowglobe') {
         // Wooden base under the globe
         const cx = VIEW_W / 2;
@@ -743,7 +915,7 @@ export function course(hole: HoleDef): ex.Canvas {
         ctx.fill();
         ctx.restore();
 
-        if (hole.decor !== 'snowglobe') {
+        if (hole.decor !== 'snowglobe' && hole.decor !== 'mug') {
           // The slab's underside: the ground is a chunk of planet floating in space.
           ctx.lineWidth = hole.enclose === false ? 1 : 14;
           for (let dy = SLAB_DEPTH; dy > 0; dy--) {
@@ -790,6 +962,7 @@ export function course(hole: HoleDef): ex.Canvas {
       ctx.clip();
       if (hole.decor === 'workshop') drawWorkshopFloor(ctx);
       drawFloor(ctx, hole.decor);
+      if (hole.decor === 'mug') drawCocoa(ctx, mugOf(hole.ground[0]));
       for (const [i, z] of (hole.zones ?? []).entries()) {
         if (z.kind === 'snow') {
           softShadow(ctx, 3, 5, 10, 0.4, () => {
@@ -820,7 +993,8 @@ export function course(hole: HoleDef): ex.Canvas {
         ctx.fillRect(b.x, b.y, b.w, b.h);
 
         // Shadows of everything that stays put.
-        if (hole.enclose !== false) drawWallShadow(ctx, poly, true, false, edgeStyle);
+        if (edgeStyle === 'mug') drawLipShadow(ctx, mugOf(poly));
+        else if (hole.enclose !== false) drawWallShadow(ctx, poly, true, false, edgeStyle);
         for (const w of fixedWalls) drawWallShadow(ctx, w.points, !!(w.closed || w.fill), !!w.fill, w.style ?? 'candy');
         for (const bumper of hole.bumpers ?? []) drawDropShadow(ctx, bumper.pos[0], bumper.pos[1], bumper.radius);
         for (const t of hole.teleporters ?? []) {
@@ -831,6 +1005,27 @@ export function course(hole: HoleDef): ex.Canvas {
 
     },
   });
+}
+
+/** Reflections on a snow globe's glass: a bright window highlight upper left, a faint one lower right. */
+function drawGlobeGlass(ctx: CanvasRenderingContext2D, poly: Point[]) {
+  const cx = poly.reduce((a, p) => a + p[0], 0) / poly.length;
+  const cy = poly.reduce((a, p) => a + p[1], 0) / poly.length;
+  const r = Math.hypot(poly[0][0] - cx, poly[0][1] - cy);
+  ctx.save();
+  ctx.lineCap = 'round';
+  const sweep = (rr: number, a0: number, a1: number, width: number, alpha: number) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, rr, a0, a1);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+    ctx.stroke();
+  };
+  sweep(r - 16, Math.PI * 1.08, Math.PI * 1.36, 7, 0.55);
+  sweep(r - 16, Math.PI * 1.41, Math.PI * 1.47, 7, 0.55);
+  sweep(r - 28, Math.PI * 1.12, Math.PI * 1.27, 3, 0.35);
+  sweep(r - 14, Math.PI * 0.12, Math.PI * 0.3, 4, 0.22);
+  ctx.restore();
 }
 
 /** The course's fixed walls and chimneys, on a layer above gravity wells. */
@@ -844,6 +1039,7 @@ export function courseWalls(hole: HoleDef): ex.Canvas {
       if (hole.enclose !== false) {
         for (const poly of hole.ground) drawWall(ctx, poly, true, false, edgeStyleOf(hole), theme);
       }
+      if (hole.decor === 'snowglobe') drawGlobeGlass(ctx, hole.ground[0]);
       for (const w of fixedWallsOf(hole)) {
         drawWall(ctx, w.points, !!(w.closed || w.fill), !!w.fill, w.style ?? 'candy', theme, w.label);
       }
@@ -1336,8 +1532,96 @@ function influenceRings(ctx: CanvasRenderingContext2D, c: number, radius: number
   ctx.restore();
 }
 
+/** How far up the screen a hilltop is drawn (the same raised view as the walls). */
+export const HILL_LIFT = 36;
+
+/**
+ * A snowy hill in the game's raised view: rings of the slope stacked from the foot up, each
+ * lifted by its height, so the near (south) slope shows as a long shaded face and the top sits
+ * up the screen. Lit from the upper left like everything else.
+ */
+function hill(radius: number, top = 0): ex.Canvas {
+  const pad = 40;
+  const size = Math.ceil(radius * 2 + pad * 2);
+  const c = size / 2;
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      // The shadow it throws down and to the right.
+      const cast = ctx.createRadialGradient(c + 16, c + 18, radius * 0.55, c + 16, c + 18, radius * 1.1);
+      cast.addColorStop(0, 'rgba(60, 80, 140, 0.32)');
+      cast.addColorStop(1, 'rgba(60, 80, 140, 0)');
+      ctx.fillStyle = cast;
+      ctx.fillRect(0, 0, size, size);
+
+      for (let d = radius; d >= 0; d -= 1.5) {
+        const t = hillHeight(radius, d, top);
+        const y = c - HILL_LIFT * t;
+        const r = Math.max(d, 0.5);
+        // Lit upper left, blue in the lee; whiter toward the top.
+        const g = ctx.createLinearGradient(c - r, y - r, c + r, y + r);
+        const lit = Math.round(236 + 19 * t);
+        g.addColorStop(0, `rgb(${lit}, ${Math.min(255, lit + 6)}, 255)`);
+        g.addColorStop(0.55, `rgb(${Math.round(214 + 34 * t)}, ${Math.round(226 + 24 * t)}, ${Math.round(246 + 9 * t)})`);
+        g.addColorStop(1, `rgb(${Math.round(118 + 80 * t)}, ${Math.round(146 + 66 * t)}, ${Math.round(208 + 34 * t)})`);
+        ctx.fillStyle = g;
+        ctx.globalAlpha = Math.min(1, 0.25 + t * 12); // the foot melts into the flat snow
+        ctx.beginPath();
+        ctx.arc(c, y, r, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // Sled tracks: pairs of grooves curving down the slope from near the top.
+      const onSlope = (d: number, a: number): Point => [c + Math.cos(a) * d, c + Math.sin(a) * d - HILL_LIFT * hillHeight(radius, d, top)];
+      ctx.lineCap = 'round';
+      for (const [a0, bend] of [[1.95, 0.5], [0.55, -0.42], [3.75, 0.35]] as const) {
+        for (const off of [-4, 4]) {
+          ctx.beginPath();
+          const from = Math.max(30, top + 4);
+          for (let d = from; d <= radius * 0.9; d += 4) {
+            const a = a0 + bend * (d / radius) ** 2 + off / d;
+            const [x, y] = onSlope(d, a);
+            if (d === from) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = 'rgba(110, 135, 190, 0.38)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+      }
+      if (top > 0) {
+        // The dish on top, shaded the opposite way to the slopes (it's hollow), with a soft rim.
+        const sy = c - HILL_LIFT;
+        const dish = ctx.createLinearGradient(c - top, sy - top, c + top, sy + top);
+        dish.addColorStop(0, 'rgba(120, 148, 205, 0.28)');
+        dish.addColorStop(0.55, 'rgba(120, 148, 205, 0.06)');
+        dish.addColorStop(1, 'rgba(255, 255, 255, 0.5)');
+        ctx.fillStyle = dish;
+        ctx.beginPath();
+        ctx.arc(c, sy, top, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+      // A soft glint on the lit shoulder.
+      const summitY = c - HILL_LIFT;
+      const glint = ctx.createRadialGradient(c - radius * 0.28, summitY - radius * 0.05, 0, c - radius * 0.28, summitY - radius * 0.05, radius * 0.45);
+      glint.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+      glint.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = glint;
+      ctx.beginPath();
+      ctx.arc(c, c, radius, 0, TAU);
+      ctx.fill();
+    },
+  });
+}
+
 /** `danger` = radius inside which the ball can't rest; drawn as a warning ring. */
-export function well(art: 'warp' | 'mound' | 'blackhole', radius: number, core: number, danger = 0): ex.Canvas {
+export function well(art: 'warp' | 'mound' | 'blackhole', radius: number, core: number, danger = 0, top = 0): ex.Canvas {
+  if (art === 'mound') return hill(radius, top);
   const size = Math.ceil(radius * 2 + 10);
   const c = size / 2;
   return new ex.Canvas({
@@ -1345,24 +1629,6 @@ export function well(art: 'warp' | 'mound' | 'blackhole', radius: number, core: 
     height: size,
     cache: true,
     draw: (ctx) => {
-      if (art === 'mound') {
-        const g = ctx.createRadialGradient(c - radius * 0.2, c - radius * 0.25, 4, c, c, radius);
-        g.addColorStop(0, 'rgba(255,255,255,1)');
-        g.addColorStop(0.6, 'rgba(225,238,255,0.9)');
-        g.addColorStop(1, 'rgba(180,205,235,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(c, c, radius, 0, TAU);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(120,150,200,0.35)';
-        ctx.lineWidth = 1.5;
-        for (let i = 1; i <= 3; i++) {
-          ctx.beginPath();
-          ctx.arc(c, c, (radius * i) / 3.4, 0, TAU);
-          ctx.stroke();
-        }
-        return;
-      }
       if (art === 'warp') {
         // A pool of bent space: a tinted disc, spiral arms winding inward, and a bright eye.
         const pool = ctx.createRadialGradient(c, c, 0, c, c, radius);

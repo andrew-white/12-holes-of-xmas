@@ -58,6 +58,13 @@ export const sfx = {
     if (v < 0.05) return;
     tone(320 + v * 200, 0.06, 'square', 0.06 + v * 0.12);
   },
+  /** Bumping a marshmallow: a soft boing and a happy squeak. */
+  squish(speed: number) {
+    const v = Math.min(1, speed / 700);
+    if (v < 0.04) return;
+    tone(200, 0.13, 'sine', 0.12 + v * 0.16, 0, 380 + v * 180);
+    if (v > 0.25) tone(990, 0.07, 'triangle', 0.03 + v * 0.05, 0.06, 1480);
+  },
   bumper() {
     // Little sleigh-bell jingle
     tone(1568, 0.18, 'sine', 0.18);

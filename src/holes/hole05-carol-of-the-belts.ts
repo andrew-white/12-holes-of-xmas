@@ -12,7 +12,6 @@ const BOTTOM = 620;
 export const hole05: HoleDef = {
   id: 5,
   name: 'Carol of the Belts',
-  tagline: "The belts run right off the edge of the workshop. Don't dawdle!",
   par: 4,
   theme: {
     surface: '#8a6239',
