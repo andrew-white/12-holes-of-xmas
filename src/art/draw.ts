@@ -5,6 +5,7 @@ import type { HoleDef, PlanetTheme, Point, WallStyle, ZoneDef } from '../holes/t
 import { hillHeight } from '../course/world';
 import { drawCocoa, drawLipShadow, drawMugBody, drawMugLip, drawSpoon, drawSpoonBowl, mugOf } from './mug';
 import { drawBough, drawTinselWall } from './tree';
+import { mapRing, paintOrnamentScene } from './mapOrnaments';
 import { drawFurWall, drawKnitWall, drawStockingKnit, drawStockingUnderside } from './stocking';
 import { drawHollyRim, drawLeafSurface, drawLeafUnderside, drawWreath, WREATH_BOWS, WREATH_RADIUS } from './holly';
 
@@ -2506,27 +2507,43 @@ export function button(label: string, w: number, h: number, hover: boolean, prim
 
 export type OrnamentState = 'locked' | 'open' | 'done';
 
-/** A planet drawn as a tree ornament for the constellation map. */
-export function planetOrnament(theme: PlanetTheme, r: number, state: OrnamentState, seed: number): ex.Canvas {
-  const pad = theme.ringed ? r * 0.7 : 16;
+/**
+ * A planet drawn as a tree ornament for the constellation map. `light` is the direction (radians)
+ * to the star at the top of the tree, which lights every planet like a sun: that side is bright,
+ * the far side falls into night. Some planets wear rings.
+ */
+export function planetOrnament(theme: PlanetTheme, r: number, state: OrnamentState, seed: number, light = -Math.PI / 2): ex.Canvas {
+  const ring = theme.ringed ? { color: theme.wallB, tilt: -0.35 } : mapRing(seed);
+  const pad = ring ? r * 0.7 : 16;
   const w = Math.ceil(r * 2 + pad * 2);
   const h = Math.ceil(r * 2 + 40);
   const cx = w / 2;
   const cy = h / 2 + 6;
+  const lx = Math.cos(light);
+  const ly = Math.sin(light);
   return new ex.Canvas({
     width: w,
     height: h,
     cache: true,
     draw: (ctx) => {
       if (state === 'done') {
-        const glow = ctx.createRadialGradient(cx, cy, r * 0.8, cx, cy, r + 14);
+        const glow = ctx.createRadialGradient(cx, cy, r * 0.8, cx, cy, r + 16);
         glow.addColorStop(0, 'rgba(255, 220, 120, 0.7)');
         glow.addColorStop(1, 'rgba(255, 220, 120, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(cx, cy, r + 14, 0, TAU);
+        ctx.arc(cx, cy, r + 16, 0, TAU);
         ctx.fill();
       }
+      // A thin atmosphere in the planet's own colour, thickest on the sunlit side
+      const air = ctx.createRadialGradient(cx + lx * 2, cy + ly * 2, r * 0.95, cx + lx * 2, cy + ly * 2, r + 8);
+      air.addColorStop(0, theme.glow);
+      air.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = air;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 10, 0, TAU);
+      ctx.fill();
+
       // Hook and cap
       ctx.strokeStyle = '#e8c35a';
       ctx.lineWidth = 1.5;
@@ -2536,47 +2553,72 @@ export function planetOrnament(theme: PlanetTheme, r: number, state: OrnamentSta
       ctx.fillStyle = '#e8c35a';
       ctx.fillRect(cx - r * 0.3, cy - r - 6, r * 0.6, 7);
 
-      const ring = (front: boolean) => {
-        if (!theme.ringed) return;
+      const drawRing = (front: boolean) => {
+        if (!ring) return;
         ctx.save();
-        ctx.strokeStyle = theme.wallB;
-        ctx.globalAlpha = 0.85;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, r * 1.6, r * 0.42, -0.35, front ? 0 : Math.PI, front ? Math.PI : TAU);
-        ctx.stroke();
+        ctx.translate(cx, cy);
+        ctx.rotate(ring.tilt);
+        ctx.globalAlpha = 0.9;
+        for (const [rx, width, alpha] of [
+          [1.62, 3, 0.55],
+          [1.42, 4, 1],
+          [1.24, 2, 0.6],
+        ]) {
+          ctx.strokeStyle = ring.color;
+          ctx.globalAlpha = 0.9 * alpha;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r * rx, r * rx * 0.27, 0, front ? 0 : Math.PI, front ? Math.PI : TAU);
+          ctx.stroke();
+        }
         ctx.restore();
       };
-      ring(false);
+      drawRing(false);
 
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, TAU);
       ctx.clip();
-      ctx.fillStyle = theme.surface;
+      if (!paintOrnamentScene(ctx, seed, cx, cy, r)) {
+        ctx.fillStyle = theme.surface;
+        ctx.fillRect(0, 0, w, h);
+        ctx.save();
+        ctx.translate(cx - r, cy - r);
+        ctx.scale(0.45, 0.45);
+        drawPattern(ctx, theme, (r * 2) / 0.45, (r * 2) / 0.45, seed);
+        ctx.restore();
+      }
+      // Night side: the half turned away from the star falls into shadow
+      // (a circle of daylight offset toward the star, so the terminator curves like a planet's)
+      const night = ctx.createRadialGradient(cx + lx * r * 0.55, cy + ly * r * 0.55, 0, cx + lx * r * 0.55, cy + ly * r * 0.55, r * 1.55);
+      night.addColorStop(0, 'rgba(255, 250, 230, 0.12)');
+      night.addColorStop(0.5, 'rgba(10, 12, 35, 0)');
+      night.addColorStop(0.68, 'rgba(10, 12, 35, 0.5)');
+      night.addColorStop(0.85, 'rgba(6, 8, 25, 0.78)');
+      night.addColorStop(1, 'rgba(4, 5, 18, 0.88)');
+      ctx.fillStyle = night;
       ctx.fillRect(0, 0, w, h);
-      ctx.save();
-      ctx.translate(cx - r, cy - r);
-      ctx.scale(0.45, 0.45);
-      drawPattern(ctx, theme, (r * 2) / 0.45, (r * 2) / 0.45, seed);
-      ctx.restore();
-      const shade = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.4, r * 0.1, cx, cy, r);
-      shade.addColorStop(0, 'rgba(255,255,255,0.45)');
-      shade.addColorStop(0.5, 'rgba(255,255,255,0)');
-      shade.addColorStop(1, 'rgba(0,0,0,0.5)');
-      ctx.fillStyle = shade;
-      ctx.fillRect(0, 0, w, h);
+      // Day side: a rim of starlight, and a glint on the glass facing the star
+      ctx.strokeStyle = 'rgba(255, 248, 220, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - 1, light - 1.1, light + 1.1);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.beginPath();
+      ctx.ellipse(cx + lx * r * 0.5, cy + ly * r * 0.5, r * 0.2, r * 0.09, light + Math.PI / 2, 0, TAU);
+      ctx.fill();
       ctx.restore();
 
-      ctx.strokeStyle = theme.wallA;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(232, 195, 90, 0.85)';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, TAU);
       ctx.stroke();
-      ring(true);
+      drawRing(true);
 
       if (state === 'locked') {
-        ctx.fillStyle = 'rgba(5, 6, 15, 0.65)';
+        ctx.fillStyle = 'rgba(5, 6, 15, 0.58)';
         ctx.beginPath();
         ctx.arc(cx, cy, r + 1, 0, TAU);
         ctx.fill();
@@ -2585,12 +2627,36 @@ export function planetOrnament(theme: PlanetTheme, r: number, state: OrnamentSta
   });
 }
 
-/** The constellation: tree outline, trunk and the garland path between ornaments. */
+/** A constellation's star: a bright point with a soft glow and four little rays. */
+function constellationStar(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, size * 4);
+  glow.addColorStop(0, 'rgba(220, 255, 230, 0.55)');
+  glow.addColorStop(1, 'rgba(220, 255, 230, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - size * 4, y - size * 4, size * 8, size * 8);
+  ctx.strokeStyle = 'rgba(235, 255, 240, 0.8)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - size * 3, y);
+  ctx.lineTo(x + size * 3, y);
+  ctx.moveTo(x, y - size * 3);
+  ctx.lineTo(x, y + size * 3);
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, TAU);
+  ctx.fill();
+}
+
+/**
+ * The constellation: a tiered tree traced in starlight, its trunk, and the garland that runs
+ * between the ornaments in play order, lit as far as the player has got.
+ */
 export function constellation(
   nodes: ex.Vector[],
   completed: number,
-  starPos: ex.Vector,
-  treeBase: { left: ex.Vector; right: ex.Vector },
+  outline: ex.Vector[],
+  trunk: { x: number; y: number; w: number; h: number },
 ): ex.Canvas {
   return new ex.Canvas({
     width: VIEW_W,
@@ -2598,70 +2664,176 @@ export function constellation(
     cache: true,
     draw: (ctx) => {
       ctx.lineCap = 'round';
-      // Tree outline as faint constellation lines with star dots at the vertices.
-      const outline = [starPos, treeBase.right, treeBase.left];
-      ctx.strokeStyle = 'rgba(150, 220, 170, 0.35)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([2, 7]);
-      ctx.beginPath();
-      outline.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-      ctx.closePath();
-      ctx.stroke();
-      // Trunk
-      const midX = (treeBase.left.x + treeBase.right.x) / 2;
-      const baseY = treeBase.left.y;
-      ctx.strokeStyle = 'rgba(220, 170, 120, 0.4)';
-      ctx.strokeRect(midX - 36, baseY, 72, 56);
-      ctx.setLineDash([]);
-      for (const p of [...outline, { x: midX - 36, y: baseY + 56 }, { x: midX + 36, y: baseY + 56 }]) {
-        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineJoin = 'round';
+      const trace = () => {
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 2.2, 0, TAU);
+        outline.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.closePath();
+      };
+      const top = Math.min(...outline.map((p) => p.y));
+      const bottom = Math.max(...outline.map((p) => p.y));
+
+      // A faint green glow fills the tree, brightest near the top
+      const fill = ctx.createLinearGradient(0, top, 0, bottom);
+      fill.addColorStop(0, 'rgba(90, 200, 130, 0.16)');
+      fill.addColorStop(1, 'rgba(40, 120, 80, 0.07)');
+      trace();
+      ctx.fillStyle = fill;
+      ctx.fill();
+
+      // A sprinkle of tiny stars inside it
+      const rand = mulberry32(1225);
+      ctx.save();
+      trace();
+      ctx.clip();
+      for (let i = 0; i < 70; i++) {
+        const x = 300 + rand() * 680;
+        const y = top + rand() * (bottom - top);
+        ctx.fillStyle = `rgba(220, 255, 230, ${0.15 + rand() * 0.3})`;
+        ctx.beginPath();
+        ctx.arc(x, y, 0.6 + rand() * 0.9, 0, TAU);
         ctx.fill();
       }
+      ctx.restore();
 
-      // Garland: connects the ornaments in play order. Lit up to the latest completed hole.
+      // The outline: a glow under a crisp line
+      trace();
+      ctx.strokeStyle = 'rgba(120, 230, 160, 0.18)';
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      trace();
+      ctx.strokeStyle = 'rgba(190, 255, 210, 0.75)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Trunk
+      ctx.strokeStyle = 'rgba(230, 180, 130, 0.22)';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(trunk.x, trunk.y, trunk.w, trunk.h);
+      ctx.strokeStyle = 'rgba(240, 200, 150, 0.7)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(trunk.x, trunk.y);
+      ctx.lineTo(trunk.x, trunk.y + trunk.h);
+      ctx.lineTo(trunk.x + trunk.w, trunk.y + trunk.h);
+      ctx.lineTo(trunk.x + trunk.w, trunk.y);
+      ctx.stroke();
+
+      // Stars at every corner (the top one is the tree's star itself)
+      for (const p of outline.slice(1)) constellationStar(ctx, p.x, p.y, 2.2);
+      constellationStar(ctx, trunk.x, trunk.y + trunk.h, 1.8);
+      constellationStar(ctx, trunk.x + trunk.w, trunk.y + trunk.h, 1.8);
+
+      // Garland between the ornaments in play order, lit up to the latest completed hole
+      const lights = ['#ff4d5e', '#ffd34d', '#4da6ff', '#6bffb0', '#ff8ad8'];
+      let bulb = 0;
       for (let i = 0; i < nodes.length - 1; i++) {
         const a = nodes[i];
         const b = nodes[i + 1];
         const lit = i < completed - 1 || (i === completed - 1 && completed > 0);
-        ctx.strokeStyle = lit ? 'rgba(255, 215, 110, 0.85)' : 'rgba(255, 255, 255, 0.18)';
-        ctx.lineWidth = lit ? 2.5 : 1.5;
-        ctx.setLineDash(lit ? [] : [3, 6]);
-        ctx.beginPath();
-        // A slight droop like a real garland.
+        // A droop like a real garland, deeper on the level runs
+        const sag = Math.abs(a.y - b.y) < 30 ? 20 : 8;
         const mx = (a.x + b.x) / 2;
-        const my = (a.y + b.y) / 2 + (Math.abs(a.y - b.y) < 5 ? 18 : 0);
+        const my = (a.y + b.y) / 2 + sag;
+        const at = (t: number) => ({
+          x: (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * mx + t * t * b.x,
+          y: (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * my + t * t * b.y,
+        });
+        ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.quadraticCurveTo(mx, my, b.x, b.y);
-        ctx.stroke();
+        if (lit) {
+          ctx.strokeStyle = 'rgba(255, 215, 110, 0.25)';
+          ctx.lineWidth = 7;
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 225, 140, 0.95)';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          // Little bulbs along the lit garland
+          for (const t of [0.35, 0.65]) {
+            const p = at(t);
+            const color = lights[bulb++ % lights.length];
+            const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 8);
+            g.addColorStop(0, color);
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.globalAlpha = 0.6;
+            ctx.fillStyle = g;
+            ctx.fillRect(p.x - 8, p.y - 8, 16, 16);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y + 1, 2.6, 0, TAU);
+            ctx.fill();
+          }
+        } else {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([2, 6]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
       }
-      ctx.setLineDash([]);
     },
   });
 }
 
+/** The star on top of the tree: hole 12. Unlit until it's open, gold once it's done. */
 export function treeStar(state: OrnamentState): ex.Canvas {
+  const size = 120;
   return new ex.Canvas({
-    width: 110,
-    height: 110,
+    width: size,
+    height: size,
     cache: true,
     draw: (ctx) => {
-      const c = 55;
+      const c = size / 2;
       const lit = state === 'done';
-      if (lit) {
-        const g = ctx.createRadialGradient(c, c, 4, c, c, 55);
-        g.addColorStop(0, 'rgba(255, 230, 140, 0.9)');
-        g.addColorStop(1, 'rgba(255, 230, 140, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, 110, 110);
+      const open = state === 'open';
+      // Long thin rays behind it
+      if (lit || open) {
+        ctx.strokeStyle = lit ? 'rgba(255, 236, 160, 0.7)' : 'rgba(255, 236, 160, 0.4)';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4 + Math.PI / 8;
+          const len = i % 2 ? 44 : 56;
+          ctx.beginPath();
+          ctx.moveTo(c + Math.cos(a) * 18, c + Math.sin(a) * 18);
+          ctx.lineTo(c + Math.cos(a) * len, c + Math.sin(a) * len);
+          ctx.stroke();
+        }
       }
-      star(ctx, c, c, 30, 13);
-      ctx.fillStyle = lit ? '#ffd34d' : state === 'open' ? 'rgba(255, 211, 77, 0.6)' : 'rgba(255, 211, 77, 0.18)';
+      star(ctx, c, c, 34, 15);
+      if (state === 'locked') {
+        ctx.fillStyle = 'rgba(255, 211, 77, 0.16)';
+      } else {
+        const g = ctx.createRadialGradient(c - 6, c - 8, 2, c, c, 34);
+        g.addColorStop(0, '#fffbe6');
+        g.addColorStop(0.4, '#ffe27a');
+        g.addColorStop(1, '#e8a92a');
+        ctx.fillStyle = g;
+        ctx.globalAlpha = lit ? 1 : 0.75;
+      }
       ctx.fill();
-      ctx.strokeStyle = lit ? '#fff4c2' : 'rgba(255, 211, 77, 0.6)';
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = lit ? '#fff4c2' : 'rgba(255, 220, 120, 0.75)';
       ctx.lineWidth = 2;
       ctx.stroke();
+    },
+  });
+}
+
+/** A soft round glow, for things that pulse on the map (the star, the hole that's up next). */
+export function softGlow(radius: number, color: string): ex.Canvas {
+  const size = Math.ceil(radius * 2);
+  return new ex.Canvas({
+    width: size,
+    height: size,
+    cache: true,
+    draw: (ctx) => {
+      const g = ctx.createRadialGradient(radius, radius, 0, radius, radius, radius);
+      g.addColorStop(0, color);
+      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
     },
   });
 }

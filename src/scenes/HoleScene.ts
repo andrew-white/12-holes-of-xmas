@@ -1,6 +1,6 @@
 import * as ex from 'excalibur';
 import * as art from '../art/draw';
-import { music } from '../audio/music';
+import { beatPulse, music } from '../audio/music';
 import type { SongId } from '../audio/songs';
 import { sfx, toggleMute, unlock } from '../audio/sfx';
 import { BALL_RADIUS, BELT_SPEED, CUP_RADIUS, LIGHT_RADIUS, CourseWorld, hillHeight, type WorldEvent, noRestRadius, puttSpeed, v } from '../course/world';
@@ -57,6 +57,9 @@ export class HoleScene extends ex.Scene {
   private wasInSnow = false;
   private cupActor!: ex.Actor;
   private flagActor!: ex.Actor;
+  /** A glow and a ripple round the cup that throb with the music. */
+  private cupGlow!: ex.Actor;
+  private cupRipple!: ex.Actor;
   private lightActors: ex.Actor[] = [];
   private belts: { slats: ex.Actor[]; start: ex.Vector; dir: ex.Vector; length: number; slat: number }[] = [];
   private warpActors: { actor: ex.Actor; spin: number }[] = [];
@@ -242,6 +245,12 @@ export class HoleScene extends ex.Scene {
     });
 
     // Cup + flag
+    this.cupGlow = new ex.Actor({ pos: this.lifted(world.cup), z: 1 });
+    this.cupGlow.graphics.use(art.softGlow(CUP_RADIUS + 28, 'rgba(125, 70, 240, 0.6)'));
+    this.add(this.cupGlow);
+    this.cupRipple = new ex.Actor({ pos: this.lifted(world.cup), z: 1 });
+    this.cupRipple.graphics.use(new ex.Circle({ radius: CUP_RADIUS + 6, color: ex.Color.Transparent, strokeColor: ex.Color.fromRGB(140, 95, 245), lineWidth: 2.5 }));
+    this.add(this.cupRipple);
     const cupActor = new ex.Actor({ pos: this.lifted(world.cup), z: 1 });
     cupActor.graphics.add('open', art.cup(CUP_RADIUS));
     cupActor.graphics.add('shut', art.cupLid(CUP_RADIUS));
@@ -424,7 +433,8 @@ export class HoleScene extends ex.Scene {
     this.updateHud();
     sfx.putt(power);
     this.snow?.shake(0.3 + 0.7 * power);
-    if (this.strokes === 1) this.hintEl?.actions.fade(0, 600);
+    // A hole with lights to collect keeps its hint up until the first one is lit.
+    if (this.strokes === 1 && this.course.lights.length === 0) this.hintEl?.actions.fade(0, 600);
   }
 
   /** Dev tool: move the ornament to `p` and get ready to putt from there. Strokes don't change. */
@@ -545,6 +555,21 @@ export class HoleScene extends ex.Scene {
       if (this.state !== 'sunk') sfx.hop();
     }
 
+    // The cup throbs with the music while it's open: a glow, and a ripple spreading out on each beat.
+    const live = world.cupOpen && this.state !== 'sunk';
+    this.cupGlow.graphics.isVisible = live;
+    this.cupRipple.graphics.isVisible = live;
+    if (live) {
+      const { frac, pulse } = beatPulse(`hole${this.hole.id}` as SongId);
+      this.cupGlow.pos = this.cupActor.pos;
+      this.cupRipple.pos = this.cupActor.pos;
+      this.cupGlow.scale = ex.vec(0.9 + 0.3 * pulse, 0.9 + 0.3 * pulse);
+      this.cupGlow.graphics.opacity = 0.45 + 0.55 * pulse;
+      const spread = 1 + 0.8 * Math.sqrt(frac);
+      this.cupRipple.scale = ex.vec(spread, spread);
+      this.cupRipple.graphics.opacity = 0.7 * (1 - frac);
+    }
+
     if (this.state === 'rolling') {
       this.handle(world.step(this.ball, dt), dt);
     } else if (this.state === 'ready' || this.state === 'aiming') {
@@ -658,6 +683,7 @@ export class HoleScene extends ex.Scene {
           sfx.twinkle(this.course.lights.length - 1 - e.left);
           this.showLights();
           this.burst(this.course.lights[e.index].pos, ['#fff4c2', '#ffd96b', '#ffffff'], 16, 50, 200);
+          if (e.left === this.course.lights.length - 1) this.hintEl?.actions.fade(0, 600);
           if (e.left === 0) {
             sfx.unlock();
             this.burst(this.course.cup, ['#ffd96b', '#ffffff', '#ff6b7f', '#6bffb0'], 30, 60, 280);

@@ -353,6 +353,11 @@ export class SongPlayer {
     }
   }
 
+  /** How many beats (quarter notes) into the song it is at audio time `t`. */
+  beatAt(t: number): number {
+    return Math.max(0, (t - this.origin) / (this.song.stepDur * 4));
+  }
+
   private timeOf(step: number): number {
     const { stepDur, def } = this.song;
     const swing = def.swing ?? 0;
@@ -572,12 +577,39 @@ export const music = {
     tick();
   },
 
+  /**
+   * How many beats into the playing loop we are, as heard (allowing for the output latency), or
+   * null if nothing's playing. The fraction is how far through the current beat.
+   */
+  beat(): number | null {
+    const a = getAudio();
+    if (!a || !current || current.stopped) return null;
+    return current.beatAt(a.ctx.currentTime - (a.ctx.outputLatency || 0));
+  },
+
+  /** The tempo of the playing loop (or of `fallback`, if nothing's playing), in beats per minute. */
+  bpm(fallback: SongId): number {
+    return (current && !current.stopped ? current.song : compile(fallback)).def.bpm;
+  },
+
   stop() {
     wanted = null;
     current?.fadeOut(0.4);
     current = null;
   },
 };
+
+/**
+ * Where we are in the beat of the playing loop: `frac` runs 0→1 through each beat, and `pulse` is
+ * 1 right on the beat (a little less off the bar's downbeat), dying away before the next. With no
+ * music playing it keeps time at `fallback`'s tempo, so things still throb when muted.
+ */
+export function beatPulse(fallback: SongId): { frac: number; pulse: number } {
+  const beat = music.beat() ?? (performance.now() / 1000) * (music.bpm(fallback) / 60);
+  const frac = beat - Math.floor(beat);
+  const accent = Math.floor(beat) % 4 === 0 ? 1 : 0.6;
+  return { frac, pulse: accent * Math.exp(-frac * 5) };
+}
 
 /**
  * Dev helper: render a song offline and measure its levels (catches clipping and silent songs).

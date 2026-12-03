@@ -150,7 +150,10 @@ export type Decor = 'snowglobe' | 'workshop' | 'moontop' | 'luge' | 'wrapping' |
 export interface HoleDef {
   id: number;
   name: string;
-  /** How to play, shown until the first putt. Only the first hole has any: working out each hole is part of the fun. */
+  /**
+   * How to play, shown until the first putt (or, on a hole with lights, until the first is lit).
+   * Only where a rule can't be worked out by looking: puzzling out each hole is part of the fun.
+   */
   instructions?: string;
   par: number;
   theme: PlanetTheme;
