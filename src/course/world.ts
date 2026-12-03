@@ -49,7 +49,7 @@ const BREAK_MIN_SPEED = 120;
 const SMASH_SPEED = 480; // a hit this hard breaks a breakable wall outright
 const SMASH_KEEP = 0.62; // share of speed a ball keeps when it breaks through
 
-const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6, gift: 0.7, blocks: 0.75, cottage: 0.6, picket: 0.55, mug: 0.6, spoon: 0.72, holly: 0.65 };
+const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6, gift: 0.7, blocks: 0.75, cottage: 0.6, picket: 0.55, mug: 0.6, spoon: 0.72, holly: 0.65, fur: 0.45, knit: 0.6 };
 const ZONE_FRICTION: Record<ZoneKind, number> = { ice: 0.25, snow: 14, tape: 4.5, conveyor: 1 };
 
 export const v = (p: Point) => vec(p[0], p[1]);

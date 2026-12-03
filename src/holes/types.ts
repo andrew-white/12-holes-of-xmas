@@ -24,7 +24,7 @@ export interface PlanetTheme {
   ringed?: boolean;
 }
 
-export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread' | 'gift' | 'blocks' | 'cottage' | 'picket' | 'mug' | 'spoon' | 'holly';
+export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread' | 'gift' | 'blocks' | 'cottage' | 'picket' | 'mug' | 'spoon' | 'holly' | 'fur' | 'knit';
 
 export interface WallDef {
   points: Point[];
@@ -125,7 +125,7 @@ export interface BridgeDef {
   phase?: number;
 }
 
-export type Decor = 'snowglobe' | 'workshop' | 'moontop' | 'luge' | 'wrapping' | 'gingerbread' | 'treetop' | 'mug' | 'holly';
+export type Decor = 'snowglobe' | 'workshop' | 'moontop' | 'luge' | 'wrapping' | 'gingerbread' | 'treetop' | 'mug' | 'holly' | 'stocking';
 
 export interface HoleDef {
   id: number;

@@ -4,6 +4,7 @@ import { drawFloor, drawSurroundings } from './scenery';
 import type { HoleDef, PlanetTheme, Point, WallStyle, ZoneDef } from '../holes/types';
 import { hillHeight } from '../course/world';
 import { drawCocoa, drawLipShadow, drawMugBody, drawMugLip, drawSpoon, drawSpoonBowl, mugOf } from './mug';
+import { drawFurWall, drawKnitWall, drawStockingKnit, drawStockingUnderside } from './stocking';
 import { drawHollyRim, drawLeafSurface, drawLeafUnderside, drawWreath, WREATH_BOWS, WREATH_RADIUS } from './holly';
 
 /**
@@ -267,7 +268,7 @@ function perimeter(pts: Point[], closed: boolean) {
 }
 
 const wallWidth = (style: WallStyle) =>
-  style === 'gingerbread' ? 20 : style === 'gift' || style === 'blocks' || style === 'cottage' || style === 'spoon' ? 3 : style === 'picket' ? 5 : 14;
+  style === 'gingerbread' || style === 'fur' ? 20 : style === 'gift' || style === 'blocks' || style === 'cottage' || style === 'spoon' ? 3 : style === 'picket' ? 5 : 14;
 const wallHeight = (style: WallStyle) => (style === 'gift' || style === 'blocks' ? 16 : WALL_HEIGHT);
 
 /**
@@ -541,6 +542,14 @@ function drawWall(
   }
   if (style === 'holly') {
     drawHollyRim(ctx, pts);
+    return;
+  }
+  if (style === 'fur') {
+    drawFurWall(ctx, pts);
+    return;
+  }
+  if (style === 'knit') {
+    drawKnitWall(ctx, pts);
     return;
   }
   if (style === 'spoon') {
@@ -913,6 +922,7 @@ export function course(hole: HoleDef): ex.Canvas {
       }
 
       if (hole.decor === 'holly') for (const poly of hole.ground) drawLeafUnderside(ctx, poly);
+      if (hole.decor === 'stocking') for (const poly of hole.ground) drawStockingUnderside(ctx, poly);
       for (const [gi, poly] of hole.ground.entries()) {
         ctx.save();
         ctx.shadowColor = theme.glow;
@@ -922,7 +932,7 @@ export function course(hole: HoleDef): ex.Canvas {
         ctx.fill();
         ctx.restore();
 
-        if (hole.decor !== 'snowglobe' && hole.decor !== 'mug' && hole.decor !== 'holly') {
+        if (hole.decor !== 'snowglobe' && hole.decor !== 'mug' && hole.decor !== 'holly' && hole.decor !== 'stocking') {
           // The slab's underside: the ground is a chunk of planet floating in space.
           ctx.lineWidth = hole.enclose === false ? 1 : 14;
           for (let dy = SLAB_DEPTH; dy > 0; dy--) {
@@ -943,7 +953,7 @@ export function course(hole: HoleDef): ex.Canvas {
         tracePolygon(ctx, poly);
         ctx.clip();
         if (hole.decor === 'holly') drawLeafSurface(ctx, poly);
-        else drawPattern(ctx, theme, VIEW_W, VIEW_H, hole.id * 100 + gi);
+        else if (hole.decor !== 'stocking') drawPattern(ctx, theme, VIEW_W, VIEW_H, hole.id * 100 + gi);
         ctx.restore();
 
         if (hole.enclose === false) {
@@ -971,6 +981,7 @@ export function course(hole: HoleDef): ex.Canvas {
       if (hole.decor === 'workshop') drawWorkshopFloor(ctx);
       drawFloor(ctx, hole.decor);
       if (hole.decor === 'mug') drawCocoa(ctx, mugOf(hole.ground[0]));
+      if (hole.decor === 'stocking') drawStockingKnit(ctx);
       for (const [i, z] of (hole.zones ?? []).entries()) {
         if (z.kind === 'snow') {
           softShadow(ctx, 3, 5, 10, 0.4, () => {

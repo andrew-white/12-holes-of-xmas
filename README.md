@@ -38,7 +38,7 @@ Each planet brings its own physics, with a Christmas skin on top:
 | 6 | Over the Hill and Through the Snow | The cup sits on a snowy hilltop inside a village ring; every knock shakes up the snow |
 | 7 | We Wish You a 'Mallow Christmas | A giant mug of cocoa full of happy marshmallows that bump about like billiard balls; a huddle of them guards the cup |
 | 8 | Deck the Holes | Holly-wreath wormholes between floating holly leaves |
-| 9 | Coal Asteroid Belt | No walls; drifting coal |
+| 9 | Coal in One | A giant knitted stocking with an open, wall-less leg and tumbling lumps of coal |
 | 10 | The Black Hole | Black-hole gravity and Santa's sleigh on patrol |
 | 11 | Aurora Planet | Light bridges that blink on and off |
 | 12 | Twinkle Twinkle Little Par | The star itself: light all five points to open the cup |

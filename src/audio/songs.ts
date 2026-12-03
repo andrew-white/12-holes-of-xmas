@@ -20,6 +20,7 @@
  * Hole 6 is a club remix of "Over the River and Through the Wood" (Lydia Maria Child's 1844 poem, traditional tune).
  * Hole 7 is a club remix of "We Wish You a Merry Christmas" (traditional English), in the same key as the sink jingle.
  * Hole 8 is a club remix of "Deck the Halls" (Welsh, traditional).
+ * Hole 9 is a club remix of "In the Hall of the Mountain King" from Grieg's Peer Gynt (1875).
  * Hole 12 is a club remix of "Twinkle, Twinkle, Little Star" (French, 1700s) with a "Jingle Bells" tag.
  * The jingle for sinking a putt is the last line of "We Wish You a Merry Christmas" (traditional).
  * The other hole melodies are original; the Black Hole's opens with the shape of "God Rest Ye Merry, Gentlemen".
@@ -147,6 +148,27 @@ const WISH_CHORDS = 'G C A7 D B7 Em C+D G';
 const WISH_FILLS = 'r:16 | r:8 G5 C6 E6 C6 | r:16 | r:8 F#5 A5 D6 A5 | r:16 | r:8 E5 G5 B5 G5 | r:16 | r:4 D6 B5 G5 D6:1 B5:1 r:4';
 const HAPPY = 'E5:6 A5:6 F#5:4 | G5:16 | E5:6 A5:6 F#5:4 | G5:12 D5:4'; // "and a happy New Year"
 const BOUNCE = 'j.....j.....j...'; // sleigh bells on the 3-3-2
+
+// 9 Coal in One: "In the Hall of the Mountain King" (B minor). It sneaks in plucked, then speeds up, as Grieg's does.
+const MOUNTAIN_KING = `B4 C#5 D5 E5 F#5 D5 F#5:4 | F5 C#5 F5:4 E5 C5 E5:4 | B4 C#5 D5 E5 F#5 D5 F#5 B5 | A5 F#5 D5 F#5 A5:8
+  | F#5 G#5 A#5 B5 C#6 A#5 C#6:4 | D6 A#5 D6:4 C#6 A#5 C#6:4 | F#5 G#5 A#5 B5 C#6 A#5 C#6 F#6 | E6 C#6 A#5 C#6 E6:8`;
+const KING_CHORDS = 'Bm C#+C Bm D F# Bb+F# F# F#7';
+/** Each note cut short, like plucked strings. */
+const pluck = (src: string) =>
+  src.split(/\s+/).filter(Boolean).map((t) => {
+    const [note, len = '2'] = t.split(':');
+    return t === '|' || note === 'r' || Number(len) < 2 ? t : `${note}:1 r:${Number(len) - 1}`;
+  }).join(' ');
+/** Twice as fast: every length halved. */
+const doubleTime = (src: string) =>
+  src.split(/\s+/).filter(Boolean).map((t) => {
+    if (t === '|') return t;
+    const [note, len = '2'] = t.split(':');
+    return `${note}:${Number(len) / 2}`;
+  }).join(' ');
+/** Up an octave. */
+const octaveUp = (src: string) => src.replace(/([A-G][#b]?)(\d)/g, (_, n: string, o: string) => `${n}${Number(o) + 1}`);
+const SNEAK = 'K.......K......./..h...h...h...h./....c.......c...';
 
 // Building blocks for hole 12's remix of "Twinkle, Twinkle, Little Star" (in C).
 // 6 Over the Hill and Through the Snow: "Over the River and Through the Wood", its 6/8 trot squared into a 4/4 gallop.
@@ -638,17 +660,46 @@ export const SONGS = {
     ],
   },
 
-  // 9 Coal Asteroid Belt: the driving action stage.
+  // 9 Coal in One: a club remix of "In the Hall of the Mountain King".
+  // Plucked and sneaking, then a build where the theme runs twice as fast, then the drop: the theme
+  // in full, and again at double time as Grieg's runs away with itself.
   hole9: {
-    bpm: 168,
-    chords: 'Em C D B7 Em C Am B7',
+    bpm: 128,
+    chords: `
+      ${KING_CHORDS}
+      Bm Bm F# F#7
+      ${KING_CHORDS}
+      Bm+C# Bm+D F#+Bb F#+F#7 Bm+C# Bm+D F#+Bb F#+F#7`,
     lead: `
-      E5 G5 B5 E6 D6 B5 G5 B5    | C6:4 E6:4 G6:4 E6:4        | F#6 E6 D6 A5 F#5:4 A5:4    | B5:6 A5:2 D#6:8
-      E6 E6 r E6 D6 E6 G6:4      | G6 F#6 E6 C6 E6:4 G6:4     | A6:4 G6 E6 C6:4 A5:4       | B5:4 D#6:4 F#6:4 B6:4`,
+      ${pluck(MOUNTAIN_KING)}
+      ${doubleTime(MOUNTAIN_KING)}
+      ${octaveUp(MOUNTAIN_KING)}
+      ${octaveUp(doubleTime(MOUNTAIN_KING))} | ${octaveUp(doubleTime(MOUNTAIN_KING))}`,
+    counter: `
+      ${rep('r:16', 8)}
+      ${rep('r:16', 4)}
+      ${MOUNTAIN_KING}
+      ${doubleTime(MOUNTAIN_KING)} | ${doubleTime(MOUNTAIN_KING)}`,
     leadDuty: 0.25,
-    arp: 'updown',
-    bass: 'gallop',
-    drums: withFill('k.hsk.hskkhsk.hs', 'k.hsk.hss.sssss'),
+    counterDuty: 0.125,
+    sections: [
+      // Sneaking in: plucked, over a ticking hat and a heartbeat kick
+      { bars: 8, arp: 'stab', bass: 'gallop', leadDuty: 0.25, drums: withFill(SNEAK, `${SNEAK}/............s.ss`) },
+      // Build: the theme speeds up
+      { bars: 4, arp: 'up', bass: 'hold', build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // Drop: the theme in full, then at double time
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
   // 10 The Black Hole: minor-key carol, full throttle.
