@@ -42,12 +42,14 @@ const LIP_REACH = CUP_RADIUS + BALL_RADIUS - 1; // a ball whose body overlaps th
 export const LIGHT_RADIUS = 17; // stars that the ball lights by touching them
 export const EYE_RADIUS = 20; // a warp's eye
 const TELEPORT_RADIUS = 16;
+const TELEPORT_EXIT_MIN = 170; // px/s: even a ball that trickles in comes out clear of the exit
+const TELEPORT_EXIT_MAX = 650; // px/s: and a slammed one comes out at a manageable pace
 export const BELT_SPEED = 480; // px/s that conveyor belts run at
 const BREAK_MIN_SPEED = 120;
 const SMASH_SPEED = 480; // a hit this hard breaks a breakable wall outright
 const SMASH_KEEP = 0.62; // share of speed a ball keeps when it breaks through
 
-const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6, gift: 0.7, blocks: 0.75, cottage: 0.6, picket: 0.55, mug: 0.6, spoon: 0.72 };
+const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6, gift: 0.7, blocks: 0.75, cottage: 0.6, picket: 0.55, mug: 0.6, spoon: 0.72, holly: 0.65 };
 const ZONE_FRICTION: Record<ZoneKind, number> = { ice: 0.25, snow: 14, tape: 4.5, conveyor: 1 };
 
 export const v = (p: Point) => vec(p[0], p[1]);
@@ -177,7 +179,7 @@ export class CourseWorld {
   readonly zones: { kind: ZoneKind; poly: Vector[]; friction: number; force: Vector }[];
   readonly staticWells: RuntimeWell[];
   readonly bridges: { poly: Vector[]; period: number; on: number; phase: number }[];
-  readonly teleporters: { a: Vector; b: Vector }[];
+  readonly teleporters: { a: Vector; b: Vector; aOut: Vector | null; bOut: Vector | null }[];
   readonly cup: Vector;
   readonly lights: { pos: Vector; lit: boolean }[];
   poses: Pose[] = [];
@@ -216,7 +218,8 @@ export class CourseWorld {
     }));
     this.staticWells = (hole.wells ?? []).map((w) => ({ pos: v(w.pos), radius: w.radius, strength: w.strength, core: w.core ?? 0, hill: !!w.hill, top: w.top ?? 0, eject: w.eject }));
     this.bridges = (hole.bridges ?? []).map((b) => ({ poly: b.poly.map(v), period: b.period, on: b.on, phase: b.phase ?? 0 }));
-    this.teleporters = (hole.teleporters ?? []).map((t) => ({ a: v(t.a), b: v(t.b) }));
+    const facing = (deg?: number) => (deg === undefined ? null : vec(Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)));
+    this.teleporters = (hole.teleporters ?? []).map((t) => ({ a: v(t.a), b: v(t.b), aOut: facing(t.aOut), bOut: facing(t.bOut) }));
 
     this.reset();
   }
@@ -580,12 +583,13 @@ export class CourseWorld {
       this.teleportLock = null;
     }
     for (const t of this.teleporters) {
-      for (const [from, to] of [
-        [t.a, t.b],
-        [t.b, t.a],
+      for (const [from, to, out] of [
+        [t.a, t.b, t.bOut],
+        [t.b, t.a, t.aOut],
       ] as const) {
         if (this.teleportLock !== from && ball.pos.distance(from) < TELEPORT_RADIUS) {
           ball.pos = to.clone();
+          if (out) ball.vel = out.scale(Math.min(TELEPORT_EXIT_MAX, Math.max(TELEPORT_EXIT_MIN, ball.vel.magnitude)));
           this.teleportLock = to;
           events.push({ type: 'teleport', from, to });
           break;

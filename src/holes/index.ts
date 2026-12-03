@@ -5,7 +5,7 @@ import { hole04 } from './hole04-puttcracker-sweet';
 import { hole05 } from './hole05-carol-of-the-belts';
 import { hole06 } from './hole06-snow-globe';
 import { hole07 } from './hole07-cocoa-giant';
-import { hole08 } from './hole08-chimney-network';
+import { hole08 } from './hole08-deck-the-holes';
 import { hole09 } from './hole09-coal-asteroid-belt';
 import { hole10 } from './hole10-black-hole';
 import { hole11 } from './hole11-aurora-planet';

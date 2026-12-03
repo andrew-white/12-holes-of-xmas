@@ -4,6 +4,7 @@ import { drawFloor, drawSurroundings } from './scenery';
 import type { HoleDef, PlanetTheme, Point, WallStyle, ZoneDef } from '../holes/types';
 import { hillHeight } from '../course/world';
 import { drawCocoa, drawLipShadow, drawMugBody, drawMugLip, drawSpoon, drawSpoonBowl, mugOf } from './mug';
+import { drawHollyRim, drawLeafSurface, drawLeafUnderside, drawWreath, WREATH_BOWS, WREATH_RADIUS } from './holly';
 
 /**
  * All art is drawn procedurally with the 2D canvas API and wrapped in
@@ -538,6 +539,10 @@ function drawWall(
     drawMugLip(ctx, mugOf(pts));
     return;
   }
+  if (style === 'holly') {
+    drawHollyRim(ctx, pts);
+    return;
+  }
   if (style === 'spoon') {
     drawSpoon(ctx, pts);
     // The bowl is every point but the handle's two on each side.
@@ -876,7 +881,8 @@ export function shadowOffset(radius: number): ex.Vector {
   return ex.vec(SHADOW_X * k, SHADOW_Y * k);
 }
 
-const edgeStyleOf = (hole: HoleDef): WallStyle => (hole.decor === 'snowglobe' ? 'glass' : hole.decor === 'mug' ? 'mug' : 'candy');
+const edgeStyleOf = (hole: HoleDef): WallStyle =>
+  hole.decor === 'snowglobe' ? 'glass' : hole.decor === 'mug' ? 'mug' : hole.decor === 'holly' ? 'holly' : 'candy';
 /** Breakable walls are left out: they're their own actors. */
 const fixedWallsOf = (hole: HoleDef) => (hole.walls ?? []).filter((w) => !w.breakable);
 
@@ -906,6 +912,7 @@ export function course(hole: HoleDef): ex.Canvas {
         ctx.fillRect(cx - 270, 640, 540, 8);
       }
 
+      if (hole.decor === 'holly') for (const poly of hole.ground) drawLeafUnderside(ctx, poly);
       for (const [gi, poly] of hole.ground.entries()) {
         ctx.save();
         ctx.shadowColor = theme.glow;
@@ -915,7 +922,7 @@ export function course(hole: HoleDef): ex.Canvas {
         ctx.fill();
         ctx.restore();
 
-        if (hole.decor !== 'snowglobe' && hole.decor !== 'mug') {
+        if (hole.decor !== 'snowglobe' && hole.decor !== 'mug' && hole.decor !== 'holly') {
           // The slab's underside: the ground is a chunk of planet floating in space.
           ctx.lineWidth = hole.enclose === false ? 1 : 14;
           for (let dy = SLAB_DEPTH; dy > 0; dy--) {
@@ -935,7 +942,8 @@ export function course(hole: HoleDef): ex.Canvas {
         ctx.save();
         tracePolygon(ctx, poly);
         ctx.clip();
-        drawPattern(ctx, theme, VIEW_W, VIEW_H, hole.id * 100 + gi);
+        if (hole.decor === 'holly') drawLeafSurface(ctx, poly);
+        else drawPattern(ctx, theme, VIEW_W, VIEW_H, hole.id * 100 + gi);
         ctx.restore();
 
         if (hole.enclose === false) {
@@ -998,7 +1006,7 @@ export function course(hole: HoleDef): ex.Canvas {
         for (const w of fixedWalls) drawWallShadow(ctx, w.points, !!(w.closed || w.fill), !!w.fill, w.style ?? 'candy');
         for (const bumper of hole.bumpers ?? []) drawDropShadow(ctx, bumper.pos[0], bumper.pos[1], bumper.radius);
         for (const t of hole.teleporters ?? []) {
-          for (const [x, y] of [t.a, t.b]) drawDropShadow(ctx, x, y, 22);
+          for (const [x, y] of [t.a, t.b]) drawDropShadow(ctx, x, y, hole.decor === 'holly' ? WREATH_RADIUS : 22);
         }
         ctx.restore();
       }
@@ -1045,6 +1053,12 @@ export function courseWalls(hole: HoleDef): ex.Canvas {
       }
 
       for (const [i, t] of (hole.teleporters ?? []).entries()) {
+        if (hole.decor === 'holly') {
+          const bow = WREATH_BOWS[i % WREATH_BOWS.length];
+          drawWreath(ctx, t.a[0], t.a[1], bow, t.aOut, i * 2);
+          drawWreath(ctx, t.b[0], t.b[1], bow, t.bOut, i * 2 + 1);
+          continue;
+        }
         const color = CHIMNEY_COLORS[i % CHIMNEY_COLORS.length];
         drawChimney(ctx, t.a[0], t.a[1], color);
         drawChimney(ctx, t.b[0], t.b[1], color);

@@ -19,12 +19,10 @@
  * Hole 5 is a club remix of "Carol of the Bells" ("Shchedryk", Mykola Leontovych, 1916).
  * Hole 6 is a club remix of "Over the River and Through the Wood" (Lydia Maria Child's 1844 poem, traditional tune).
  * Hole 7 is a club remix of "We Wish You a Merry Christmas" (traditional English), in the same key as the sink jingle.
- * Waiting for a hole of its own: a remix of "Deck the Halls" (Welsh, traditional), saved as `deck`.
+ * Hole 8 is a club remix of "Deck the Halls" (Welsh, traditional).
  * Hole 12 is a club remix of "Twinkle, Twinkle, Little Star" (French, 1700s) with a "Jingle Bells" tag.
  * The jingle for sinking a putt is the last line of "We Wish You a Merry Christmas" (traditional).
- * The other hole melodies are original, with two nods to public-domain carols:
- *   - The Black Hole opens with the shape of "God Rest Ye Merry, Gentlemen".
- *   - Chimney Network's countermelody borrows the four-note bell figure of "Shchedryk" ("Carol of the Bells").
+ * The other hole melodies are original; the Black Hole's opens with the shape of "God Rest Ye Merry, Gentlemen".
  */
 
 export type BassStyle = 'octave' | 'root8' | 'walk' | 'gallop' | 'funk' | 'waltz' | 'offbeat' | 'rolling' | 'hold' | 'none';
@@ -597,20 +595,47 @@ export const SONGS = {
     ],
   },
 
-  // 8 Chimney Network: rooftop sneaking, with a bell-like ostinato.
+  // 8 Deck the Holes: a club remix of "Deck the Halls".
+  // Verse, a half-speed breakdown, a build made of chopped-up fa-la-las, then the tune twice as the drop.
   hole8: {
-    bpm: 138,
-    chords: 'Dm Dm Bb A Dm Gm Bb+A Dm+A',
+    bpm: 130,
+    chords: `
+      C G7+C C G7+C G+C C+G C F+C
+      C Am G7 G7+C
+      Dm F G G7+r
+      Am F+C Am F+C G+C C+G Am F+C
+      C G7+C C G7+C G+C C+G C F+C`,
     lead: `
-      D4 r F4 r A4 r D5:4        | C5 r A4 r F4 E4 D4:4       | Bb4 r D5 r F5 E5 D5:4      | C#5:4 E5:4 A4:8
-      D5 F5 A5 D6 C6 A5 F5:4     | G5 Bb5 D6:4 C6 Bb5 G5:4    | F5:4 D5:4 E5:4 C#5:4       | D5:8 A4:4 C#5:4`,
-    leadDuty: 0.5,
+      ${DECK_VERSE}
+      G5:6 F5 E5:4 D5:4 | C5:4 D5:4 E5:4 C5:4 | D5 E5 F5 D5 E5:6 D5 | C5:4 B4:4 C5:8
+      ${rep('D5:1 E5:1 F5:1 D5:1 E5:4', 2)} | ${rep('E5:1 F5:1 G5:1 E5:1 F5:4', 2)} | ${rep('G5', 8)} | ${rep('G5:1', 8)} r:8
+      ${DECK_VERSE}
+      ${DECK_VERSE}`,
     counter: `
-      A5:4 G5 A5 F5:4 r:4        | A5:4 G5 A5 F5:4 r:4        | A5:4 G5 A5 F5:4 r:4        | A5:4 G5 A5 E5:4 r:4
-      A5:4 G5 A5 F5:4 r:4        | Bb5:4 A5 Bb5 G5:4 r:4      | A5:4 G5 A5 E5:4 r:4        | A5:4 G5 A5 F5:4 r:4`,
+      r:16 | r:12 E6 C6 | r:16 | r:12 E6 C6 | r:16 | r:16 | r:16 | r:12 E6 C6
+      E6:16 | C6:16 | B5:16 | D6:8 E6:8
+      r:16 | r:16 | ${rep('D5', 8)} | ${rep('D5:1', 8)} r:8
+      ${DECK_LOW} | ${FALALA_LOW} | ${DECK_LOW} | ${FALALA_LOW} | r:16 | r:16 | ${DECK_LOW} | r:12 G5 E5
+      r:16 | r:12 E6 C6 | r:16 | r:12 E6 C6 | r:16 | r:12 B5 D6 | r:16 | r:12 E6 C6`,
+    leadDuty: 0.5,
     counterDuty: 0.125,
-    bass: 'walk',
-    drums: withFill('k...s.h.k.k.s...', 'k...s.h.k.k.s.ss'),
+    echo: true,
+    sections: [
+      { bars: 8, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${OPEN}/${BELLS}`, `${KICK}/${CLAP}/${OPEN}/........s.s.ssss`) },
+      { bars: 4, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x...j...j...j...', 'j...j...j...j...', 'j...j...j...j...', 'j...j...j.j.jjjj'] },
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
   // 9 Coal Asteroid Belt: the driving action stage.
@@ -696,49 +721,6 @@ export const SONGS = {
         drums: [
           `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SLEIGH}`), `${DROP}/........s.s.ssss`,
           `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SLEIGH}`), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
-        ],
-      },
-    ],
-  },
-
-  // Saved for a later, holly-themed hole ("Deck the Holes"): a club remix of "Deck the Halls".
-  // Verse, a half-speed breakdown, a build made of chopped-up fa-la-las, then the tune twice as the drop.
-  deck: {
-    bpm: 130,
-    chords: `
-      C G7+C C G7+C G+C C+G C F+C
-      C Am G7 G7+C
-      Dm F G G7+r
-      Am F+C Am F+C G+C C+G Am F+C
-      C G7+C C G7+C G+C C+G C F+C`,
-    lead: `
-      ${DECK_VERSE}
-      G5:6 F5 E5:4 D5:4 | C5:4 D5:4 E5:4 C5:4 | D5 E5 F5 D5 E5:6 D5 | C5:4 B4:4 C5:8
-      ${rep('D5:1 E5:1 F5:1 D5:1 E5:4', 2)} | ${rep('E5:1 F5:1 G5:1 E5:1 F5:4', 2)} | ${rep('G5', 8)} | ${rep('G5:1', 8)} r:8
-      ${DECK_VERSE}
-      ${DECK_VERSE}`,
-    counter: `
-      r:16 | r:12 E6 C6 | r:16 | r:12 E6 C6 | r:16 | r:16 | r:16 | r:12 E6 C6
-      E6:16 | C6:16 | B5:16 | D6:8 E6:8
-      r:16 | r:16 | ${rep('D5', 8)} | ${rep('D5:1', 8)} r:8
-      ${DECK_LOW} | ${FALALA_LOW} | ${DECK_LOW} | ${FALALA_LOW} | r:16 | r:16 | ${DECK_LOW} | r:12 G5 E5
-      r:16 | r:12 E6 C6 | r:16 | r:12 E6 C6 | r:16 | r:12 B5 D6 | r:16 | r:12 E6 C6`,
-    leadDuty: 0.5,
-    counterDuty: 0.125,
-    echo: true,
-    sections: [
-      { bars: 8, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${OPEN}/${BELLS}`, `${KICK}/${CLAP}/${OPEN}/........s.s.ssss`) },
-      { bars: 4, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x...j...j...j...', 'j...j...j...j...', 'j...j...j...j...', 'j...j...j.j.jjjj'] },
-      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
-      {
-        bars: 16,
-        arp: 'club',
-        bass: 'rolling',
-        lead: 'super',
-        leadDuty: 0.25,
-        drums: [
-          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${DROP}/........s.s.ssss`,
-          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
         ],
       },
     ],

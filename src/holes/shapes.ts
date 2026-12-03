@@ -97,3 +97,45 @@ export function ellipse(cx: number, cy: number, rx: number, ry: number, segments
   }
   return pts;
 }
+
+/** How a holly leaf outline is built: points per side, and how many scalloped bays between the spines. */
+export const HOLLY = { perSide: 60, bays: 5, bayDepth: 11 };
+
+export interface Leaf {
+  center: Point;
+  length: number;
+  width: number;
+  /** Which way the tip points, in degrees (0 = right, 90 = down). */
+  angle: number;
+}
+
+/** Half the leaf's width at `t` (0 = stem, 1 = tip), before the bays are cut in. */
+const leafHalf = (leaf: Leaf, t: number) => (leaf.width / 2) * Math.pow(Math.sin(Math.PI * t), 0.55);
+
+/** A point on a leaf: `u` runs stem (-1) to tip (1) along the midrib, `v` across, as a share of its half-width there. */
+export function onLeaf(leaf: Leaf, u: number, v: number): Point {
+  const t = (u + 1) / 2;
+  const x = (u * leaf.length) / 2;
+  const y = v * leafHalf(leaf, t);
+  const a = (leaf.angle * Math.PI) / 180;
+  return [leaf.center[0] + x * Math.cos(a) - y * Math.sin(a), leaf.center[1] + x * Math.sin(a) + y * Math.cos(a)];
+}
+
+/**
+ * A holly leaf's outline: pointed at both ends, with shallow scalloped bays between its spines.
+ * Point 0 is the stem and point `HOLLY.perSide` the tip; the spines sit every `perSide / bays` points on each side.
+ */
+export function hollyLeaf(leaf: Leaf): Point[] {
+  const { perSide: n, bays, bayDepth } = HOLLY;
+  const side = (i: number, sign: number): Point => {
+    const t = i / n;
+    const half = leafHalf(leaf, t);
+    const bay = bayDepth * Math.min(1, half / 40) * Math.sin(Math.PI * ((t * bays) % 1));
+    const v = half > 0 ? (sign * (half - bay)) / half : 0;
+    return onLeaf(leaf, t * 2 - 1, v);
+  };
+  const out: Point[] = [];
+  for (let i = 0; i <= n; i++) out.push(side(i, 1));
+  for (let i = n - 1; i >= 1; i--) out.push(side(i, -1));
+  return out;
+}

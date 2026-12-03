@@ -5,6 +5,7 @@
  */
 import type { Decor } from '../holes/types';
 import { mulberry32 } from './draw';
+import { hollySurroundings } from './holly';
 import { drawLine, lineWidth } from './lettering';
 
 type Ctx = CanvasRenderingContext2D;
@@ -770,6 +771,7 @@ const SURROUNDINGS: Partial<Record<Decor, (ctx: Ctx) => void>> = {
   wrapping: wrappingSurroundings,
   gingerbread: gingerbreadSurroundings,
   treetop: treetopSurroundings,
+  holly: hollySurroundings,
 };
 
 function paint(list: Partial<Record<Decor, (ctx: Ctx) => void>>, ctx: Ctx, decor?: Decor) {

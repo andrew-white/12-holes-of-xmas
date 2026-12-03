@@ -27,7 +27,7 @@ light all twelve and the star on top shines.
 | 5 | Carol of the Belts (toy workshop) | Conveyor belts that carry the ball off the edge; offset walls of toy blocks; a marching drum | 4 |
 | 6 | Over the Hill and Through the Snow | King of the hill: the cup tops a snowy hill ringed by cottages and fences whose gates face away from the tee. Ride the glass to a gate, then putt up with the right speed. Putts and wall hits shake up the globe's snow | 3 |
 | 7 | We Wish You a 'Mallow Christmas (a mug of cocoa) | Bumper cars: loose, springy marshmallows float in calm cocoa. The ornament knocks them like billiard balls (head-on, it bounces back); they slide, bounce off the mug, the spoon, the candy-cane stirrer and each other, and drift to a stop. A huddle of six rings the cup | 3 |
-| 8 | Chimney Network | Teleporting chimneys between rooftop islands | 4 |
+| 8 | Deck the Holes | Holly-wreath wormholes between giant holly leaves; the ball comes out the far wreath's bow side | 4 |
 | 9 | Coal Asteroid Belt | **Open space**: no walls, ornament shatters if it falls off; drifting coal | 3 |
 | 10 | The Black Hole | Black-hole gravity, Santa's sleigh orbiting, chimney shortcut | 4 |
 | 11 | Aurora Planet | **Open space** again: light bridges that switch on and off | 3 |

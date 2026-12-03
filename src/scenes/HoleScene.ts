@@ -9,6 +9,7 @@ import type { Ball } from '../physics';
 import { loadProgress, recordScore } from '../progress';
 import { addStarfield } from '../starfield';
 import { GlobeSnow } from '../art/globeSnow';
+import { berries, wormhole, WREATH_BOWS } from '../art/holly';
 import { marshmallow } from '../art/mug';
 import { BERRY, CREAM, FROST, GOLD, INK, type Label, PINE, ROSE, fitSize, floatText, makeButton, makeIcon, screenText, text } from '../ui';
 
@@ -107,6 +108,19 @@ export class HoleScene extends ex.Scene {
     wallsActor.graphics.use(art.courseWalls(hole));
     this.add(wallsActor);
 
+    // Wormholes in the middle of each holly wreath, turning slowly
+    if (hole.decor === 'holly') {
+      for (const [i, t] of (hole.teleporters ?? []).entries()) {
+        const tint = WREATH_BOWS[i % WREATH_BOWS.length];
+        for (const [j, p] of [t.a, t.b].entries()) {
+          const portal = new ex.Actor({ pos: v(p), z: 0.55, rotation: i + j * 2 });
+          portal.graphics.use(wormhole(tint));
+          portal.angularVelocity = -0.5;
+          this.add(portal);
+        }
+      }
+    }
+
     // Conveyor belts: slats that run along the belt and wrap around
     for (const z of hole.zones ?? []) {
       if (z.kind !== 'conveyor' || !z.force) continue;
@@ -167,6 +181,7 @@ export class HoleScene extends ex.Scene {
         : b.art === 'snowman' ? art.snowman(b.radius)
         : b.art === 'top' ? art.spinningTop(b.radius, i)
         : b.art === 'gear' ? art.gear(b.radius)
+        : b.art === 'berries' ? berries(b.radius, i)
         : art.peppermint(b.radius);
       a.graphics.use(g);
       if (b.art === 'top') a.angularVelocity = 2.2;

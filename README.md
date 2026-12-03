@@ -37,7 +37,7 @@ Each planet brings its own physics, with a Christmas skin on top:
 | 5 | Carol of the Belts | Conveyor belts that run off the edge, and marching toy drums |
 | 6 | Over the Hill and Through the Snow | The cup sits on a snowy hilltop inside a village ring; every knock shakes up the snow |
 | 7 | We Wish You a 'Mallow Christmas | A giant mug of cocoa full of happy marshmallows that bump about like billiard balls; a huddle of them guards the cup |
-| 8 | Chimney Network | Chimneys that teleport between rooftops |
+| 8 | Deck the Holes | Holly-wreath wormholes between floating holly leaves |
 | 9 | Coal Asteroid Belt | No walls; drifting coal |
 | 10 | The Black Hole | Black-hole gravity and Santa's sleigh on patrol |
 | 11 | Aurora Planet | Light bridges that blink on and off |
@@ -67,7 +67,7 @@ fullscreen button. The build uses relative paths, so it also works on any static
 src/
   main.ts              Engine setup and scene list
   holes/               One file per hole (pure data) + shared types and shape helpers
-  course/world.ts      Course simulation: walls, movers, wells, zones, chimneys, rules
+  course/world.ts      Course simulation: walls, movers, wells, zones, teleporters, rules
   physics.ts           Ball collision and friction math
   scenes/MapScene.ts   The constellation tree (level select)
   scenes/HoleScene.ts  Playing a hole: input, HUD, elf, effects

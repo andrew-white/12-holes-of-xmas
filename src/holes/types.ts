@@ -24,7 +24,7 @@ export interface PlanetTheme {
   ringed?: boolean;
 }
 
-export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread' | 'gift' | 'blocks' | 'cottage' | 'picket' | 'mug' | 'spoon';
+export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread' | 'gift' | 'blocks' | 'cottage' | 'picket' | 'mug' | 'spoon' | 'holly';
 
 export interface WallDef {
   points: Point[];
@@ -46,7 +46,7 @@ export interface Bumper {
   radius: number;
   /** >1 adds energy. Default 1.15. */
   restitution?: number;
-  art?: 'peppermint' | 'gumdrop' | 'house' | 'snowman' | 'top' | 'gear';
+  art?: 'peppermint' | 'gumdrop' | 'house' | 'snowman' | 'top' | 'gear' | 'berries';
 }
 
 export type ZoneKind = 'ice' | 'snow' | 'tape' | 'conveyor';
@@ -108,6 +108,12 @@ export interface FloatDef {
 export interface TeleporterDef {
   a: Point;
   b: Point;
+  /**
+   * Which way each end faces, in degrees (0 = right, 90 = down). A ball always comes out of the
+   * far end's front, at the speed it went in (within limits). Without a facing it keeps going the way it was.
+   */
+  aOut?: number;
+  bOut?: number;
 }
 
 /** Ground that blinks on and off on a timer. */
@@ -119,7 +125,7 @@ export interface BridgeDef {
   phase?: number;
 }
 
-export type Decor = 'snowglobe' | 'workshop' | 'moontop' | 'luge' | 'wrapping' | 'gingerbread' | 'treetop' | 'mug';
+export type Decor = 'snowglobe' | 'workshop' | 'moontop' | 'luge' | 'wrapping' | 'gingerbread' | 'treetop' | 'mug' | 'holly';
 
 export interface HoleDef {
   id: number;
