@@ -11,6 +11,8 @@ import { addStarfield } from '../starfield';
 import { GlobeSnow } from '../art/globeSnow';
 import { berries, wormhole, WREATH_BOWS } from '../art/holly';
 import { marshmallow } from '../art/mug';
+import { sleighTeam, northPole } from '../art/northpole';
+import { bulbPlatform, lightString, bauble } from '../art/tree';
 import { BERRY, CREAM, FROST, GOLD, INK, type Label, PINE, ROSE, fitSize, floatText, makeButton, makeIcon, screenText, text } from '../ui';
 
 // ---- Feel ------------------------------------------------------------------
@@ -60,6 +62,8 @@ export class HoleScene extends ex.Scene {
   private warpActors: { actor: ex.Actor; spin: number }[] = [];
   private breakableActors = new Map<number, ex.Actor>();
   private bridgeActors: ex.Actor[] = [];
+  private rideActors: ex.Actor[] = [];
+  private shownCup = ex.vec(0, 0);
   private snow: GlobeSnow | null = null;
   private floats: { actor: ex.Actor; shadow: ex.Actor; radius: number; whee: number }[] = [];
   private aim = { dir: ex.vec(1, 0), power: 0 };
@@ -74,6 +78,8 @@ export class HoleScene extends ex.Scene {
   private state: State = 'ready';
   private strokes = 0;
   private lastRestPos = ex.vec(0, 0);
+  /** The last place it came to rest on fixed ground: the fallback when the spot it left is gone. */
+  private lastSolidPos = ex.vec(0, 0);
   private dragStart = ex.vec(0, 0);
 
   constructor(hole: HoleDef, nextSceneKey: string | null) {
@@ -142,10 +148,20 @@ export class HoleScene extends ex.Scene {
     }
 
     // Light bridges
-    this.bridgeActors = (hole.bridges ?? []).map((b) => {
-      const piece = art.bridge(b.poly);
+    this.bridgeActors = (hole.bridges ?? []).map((b, i) => {
+      const piece = hole.decor !== 'tree' ? art.bridge(b.poly) : b.cup ? bulbPlatform(b.poly, b.cup, i) : lightString(b.poly, i);
       const a = new ex.Actor({ pos: piece.pos, anchor: ex.vec(0, 0), z: 0.2 });
       a.graphics.use(piece.graphic);
+      this.add(a);
+      return a;
+    });
+
+    // Sleighs
+    this.rideActors = (hole.rides ?? []).map((r, i) => {
+      const team = sleighTeam(r.length, r.width);
+      const pose = world.ridePoses[i];
+      const a = new ex.Actor({ pos: pose.pos, z: 2, anchor: ex.vec(team.anchorX, 0.5), rotation: Math.atan2(pose.dir.y, pose.dir.x) });
+      a.graphics.use(team.graphic);
       this.add(a);
       return a;
     });
@@ -182,6 +198,8 @@ export class HoleScene extends ex.Scene {
         : b.art === 'top' ? art.spinningTop(b.radius, i)
         : b.art === 'gear' ? art.gear(b.radius)
         : b.art === 'berries' ? berries(b.radius, i)
+        : b.art === 'pole' ? northPole(b.radius)
+        : b.art === 'bauble' ? bauble(b.radius, i)
         : art.peppermint(b.radius);
       a.graphics.use(g);
       if (b.art === 'top') a.angularVelocity = 2.2;
@@ -235,6 +253,7 @@ export class HoleScene extends ex.Scene {
     this.add(flagActor);
     this.cupActor = cupActor;
     this.flagActor = flagActor;
+    this.shownCup = world.cup;
     this.lightActors = world.lights.map((l) => {
       const a = new ex.Actor({ pos: l.pos, z: 1 });
       a.graphics.add('off', art.starLight(LIGHT_RADIUS, false));
@@ -370,6 +389,7 @@ export class HoleScene extends ex.Scene {
     this.ball.pos = v(this.hole.tee);
     this.ball.vel = ex.vec(0, 0);
     this.lastRestPos = this.ball.pos.clone();
+    this.lastSolidPos = this.ball.pos.clone();
     this.aim.dir = this.course.cup.sub(this.ball.pos).normalize();
     this.showBall();
     this.ballActor.rotation = 0;
@@ -395,6 +415,7 @@ export class HoleScene extends ex.Scene {
 
   private putt() {
     const power = this.aim.power;
+    this.lastRestPos = this.ball.pos.clone(); // it may have been carried since it stopped
     this.ball.vel = this.aim.dir.scale(puttSpeed(power));
     this.aim.power = 0;
     this.strokes++;
@@ -504,8 +525,25 @@ export class HoleScene extends ex.Scene {
       const on = world.bridgeActive(i);
       const left = world.bridgeTimeLeft(i);
       const flicker = on && left < 0.8 ? 0.45 + 0.45 * Math.abs(Math.sin(world.time * 22)) : 1;
-      a.graphics.opacity = on ? flicker : 0.1;
+      a.graphics.opacity = on ? flicker : this.hole.decor === 'tree' ? 0.22 : 0.1;
     });
+
+    this.rideActors.forEach((a, i) => {
+      // The team swings round to face the way it'll go next.
+      const pose = world.ridePoses[i];
+      a.pos = pose.pos;
+      const target = Math.atan2(pose.dir.y, pose.dir.x);
+      const turn = Math.atan2(Math.sin(target - a.rotation), Math.cos(target - a.rotation));
+      a.rotation += Math.max(-6 * dt, Math.min(6 * dt, turn));
+    });
+    if (world.cup !== this.shownCup) {
+      // The cup has hopped to the next light.
+      this.shownCup = world.cup;
+      this.cupActor.pos = this.lifted(world.cup);
+      this.flagActor.pos = this.lifted(world.cup).add(ex.vec(2, 2));
+      this.burst(world.cup, ['#fff4c2', '#ffd96b', '#ffffff'], 10, 30, 140);
+      if (this.state !== 'sunk') sfx.hop();
+    }
 
     if (this.state === 'rolling') {
       this.handle(world.step(this.ball, dt), dt);
@@ -632,6 +670,14 @@ export class HoleScene extends ex.Scene {
           this.burst(e.from, ['#c9a5ff', '#ffffff', '#ffd96b'], 18, 60, 220);
           this.camera.shake(3, 3, 120);
           break;
+        case 'deposit':
+          sfx.jingle();
+          if (this.state !== 'rolling') {
+            this.course.startRoll();
+            this.aim.power = 0;
+            this.state = 'rolling';
+          }
+          break;
         case 'lost':
           this.loseBall(e.reason);
           return;
@@ -645,6 +691,7 @@ export class HoleScene extends ex.Scene {
           return;
         case 'stopped':
           this.lastRestPos = this.ball.pos.clone();
+          if (this.course.onSolidGround(this.ball.pos)) this.lastSolidPos = this.ball.pos.clone();
           this.state = 'ready';
           break;
       }
@@ -682,7 +729,7 @@ export class HoleScene extends ex.Scene {
     this.ballActor.actions.clearActions();
     this.ballActor.actions.delay(900).callMethod(() => {
       // Respawn where it last rested, unless that ground is gone (e.g. a bridge switched off).
-      const spot = this.course.onGround(this.lastRestPos) ? this.lastRestPos : v(this.hole.tee);
+      const spot = this.course.onGround(this.lastRestPos) ? this.lastRestPos : this.lastSolidPos;
       this.ball.pos = spot.clone();
       this.ball.vel = ex.vec(0, 0);
       this.lastRestPos = spot.clone();

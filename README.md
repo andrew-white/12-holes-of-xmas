@@ -39,8 +39,8 @@ Each planet brings its own physics, with a Christmas skin on top:
 | 7 | We Wish You a 'Mallow Christmas | A giant mug of cocoa full of happy marshmallows that bump about like billiard balls; a huddle of them guards the cup |
 | 8 | Deck the Holes | Holly-wreath wormholes between floating holly leaves |
 | 9 | Coal in One | A giant knitted stocking with an open, wall-less leg and tumbling lumps of coal |
-| 10 | The Black Hole | Black-hole gravity and Santa's sleigh on patrol |
-| 11 | Aurora Planet | Light bridges that blink on and off |
+| 10 | I Saw Three Sleighs | Catch a passing reindeer sleigh across a gap between ice floes |
+| 11 | O' Christmas Tee | Blinking light strings, and a cup that hops between the tree's bulbs |
 | 12 | Twinkle Twinkle Little Par | The star itself: light all five points to open the cup |
 
 ## Running it

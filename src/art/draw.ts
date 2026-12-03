@@ -4,6 +4,7 @@ import { drawFloor, drawSurroundings } from './scenery';
 import type { HoleDef, PlanetTheme, Point, WallStyle, ZoneDef } from '../holes/types';
 import { hillHeight } from '../course/world';
 import { drawCocoa, drawLipShadow, drawMugBody, drawMugLip, drawSpoon, drawSpoonBowl, mugOf } from './mug';
+import { drawBough, drawTinselWall } from './tree';
 import { drawFurWall, drawKnitWall, drawStockingKnit, drawStockingUnderside } from './stocking';
 import { drawHollyRim, drawLeafSurface, drawLeafUnderside, drawWreath, WREATH_BOWS, WREATH_RADIUS } from './holly';
 
@@ -552,6 +553,10 @@ function drawWall(
     drawKnitWall(ctx, pts);
     return;
   }
+  if (style === 'tinsel') {
+    drawTinselWall(ctx, pts);
+    return;
+  }
   if (style === 'spoon') {
     drawSpoon(ctx, pts);
     // The bowl is every point but the handle's two on each side.
@@ -921,7 +926,7 @@ export function course(hole: HoleDef): ex.Canvas {
         ctx.fillRect(cx - 270, 640, 540, 8);
       }
 
-      if (hole.decor === 'holly') for (const poly of hole.ground) drawLeafUnderside(ctx, poly);
+      if (hole.decor === 'holly' || hole.decor === 'tree') for (const poly of hole.ground) drawLeafUnderside(ctx, poly);
       if (hole.decor === 'stocking') for (const poly of hole.ground) drawStockingUnderside(ctx, poly);
       for (const [gi, poly] of hole.ground.entries()) {
         ctx.save();
@@ -932,7 +937,7 @@ export function course(hole: HoleDef): ex.Canvas {
         ctx.fill();
         ctx.restore();
 
-        if (hole.decor !== 'snowglobe' && hole.decor !== 'mug' && hole.decor !== 'holly' && hole.decor !== 'stocking') {
+        if (hole.decor !== 'snowglobe' && hole.decor !== 'mug' && hole.decor !== 'holly' && hole.decor !== 'stocking' && hole.decor !== 'tree') {
           // The slab's underside: the ground is a chunk of planet floating in space.
           ctx.lineWidth = hole.enclose === false ? 1 : 14;
           for (let dy = SLAB_DEPTH; dy > 0; dy--) {
@@ -953,6 +958,7 @@ export function course(hole: HoleDef): ex.Canvas {
         tracePolygon(ctx, poly);
         ctx.clip();
         if (hole.decor === 'holly') drawLeafSurface(ctx, poly);
+        else if (hole.decor === 'tree') drawBough(ctx, poly, gi);
         else if (hole.decor !== 'stocking') drawPattern(ctx, theme, VIEW_W, VIEW_H, hole.id * 100 + gi);
         ctx.restore();
 

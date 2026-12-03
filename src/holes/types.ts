@@ -24,7 +24,7 @@ export interface PlanetTheme {
   ringed?: boolean;
 }
 
-export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread' | 'gift' | 'blocks' | 'cottage' | 'picket' | 'mug' | 'spoon' | 'holly' | 'fur' | 'knit';
+export type WallStyle = 'candy' | 'ribbon' | 'glass' | 'gingerbread' | 'gift' | 'blocks' | 'cottage' | 'picket' | 'mug' | 'spoon' | 'holly' | 'fur' | 'knit' | 'tinsel';
 
 export interface WallDef {
   points: Point[];
@@ -46,7 +46,7 @@ export interface Bumper {
   radius: number;
   /** >1 adds energy. Default 1.15. */
   restitution?: number;
-  art?: 'peppermint' | 'gumdrop' | 'house' | 'snowman' | 'top' | 'gear' | 'berries';
+  art?: 'peppermint' | 'gumdrop' | 'house' | 'snowman' | 'top' | 'gear' | 'berries' | 'pole' | 'bauble';
 }
 
 export type ZoneKind = 'ice' | 'snow' | 'tape' | 'conveyor';
@@ -123,9 +123,29 @@ export interface BridgeDef {
   /** Fraction of each period the bridge is solid. */
   on: number;
   phase?: number;
+  /** The cup sits here while this platform is lit, and moves on when it goes dark. */
+  cup?: Point;
 }
 
-export type Decor = 'snowglobe' | 'workshop' | 'moontop' | 'luge' | 'wrapping' | 'gingerbread' | 'treetop' | 'mug' | 'holly' | 'stocking';
+/**
+ * A sleigh that shuttles back and forth between two docks, carrying a ball that rests in its bed.
+ * When it pulls in, it tips the ball out ahead of it.
+ */
+export interface RideDef {
+  /** Where the middle of its bed waits at each end. */
+  from: Point;
+  to: Point;
+  /** The bed's size: along its run, and across. */
+  length: number;
+  width: number;
+  /** Seconds to cross, and to wait at each end. */
+  travel: number;
+  wait: number;
+  /** Seconds into its round trip at the start. */
+  phase?: number;
+}
+
+export type Decor = 'snowglobe' | 'workshop' | 'moontop' | 'luge' | 'wrapping' | 'gingerbread' | 'treetop' | 'mug' | 'holly' | 'stocking' | 'northpole' | 'tree';
 
 export interface HoleDef {
   id: number;
@@ -148,6 +168,7 @@ export interface HoleDef {
   floats?: FloatDef[];
   teleporters?: TeleporterDef[];
   bridges?: BridgeDef[];
+  rides?: RideDef[];
   /** Whole-hole friction multiplier. Default 1. */
   friction?: number;
   /** Set dressing on and around the course. Doesn't affect play. */

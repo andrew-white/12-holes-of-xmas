@@ -1,5 +1,5 @@
 import { Vector, vec } from 'excalibur';
-import type { HoleDef, MoverDef, Point, WallDef, WallStyle, ZoneKind } from '../holes/types';
+import type { RideDef, HoleDef, MoverDef, Point, WallDef, WallStyle, ZoneKind } from '../holes/types';
 import {
   type Ball,
   applyFriction,
@@ -43,13 +43,19 @@ export const LIGHT_RADIUS = 17; // stars that the ball lights by touching them
 export const EYE_RADIUS = 20; // a warp's eye
 const TELEPORT_RADIUS = 16;
 const TELEPORT_EXIT_MIN = 170; // px/s: even a ball that trickles in comes out clear of the exit
-const TELEPORT_EXIT_MAX = 650; // px/s: and a slammed one comes out at a manageable pace
+const TELEPORT_EXIT_MAX = 650;
+/** A sleigh's bed is soft: a ball rolled into it soon settles. */
+const RIDE_FRICTION = 9;
+/** How hard a sleigh tips the ball out when it pulls in. */
+const DEPOSIT_SPEED = 240;
+/** The sleigh's padded sides don't bounce the ball much. */
+const RIDE_BOUNCE = 0.45; // px/s: and a slammed one comes out at a manageable pace
 export const BELT_SPEED = 480; // px/s that conveyor belts run at
 const BREAK_MIN_SPEED = 120;
 const SMASH_SPEED = 480; // a hit this hard breaks a breakable wall outright
 const SMASH_KEEP = 0.62; // share of speed a ball keeps when it breaks through
 
-const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6, gift: 0.7, blocks: 0.75, cottage: 0.6, picket: 0.55, mug: 0.6, spoon: 0.72, holly: 0.65, fur: 0.45, knit: 0.6 };
+const WALL_RESTITUTION: Record<WallStyle, number> = { candy: 0.78, ribbon: 1.1, glass: 0.7, gingerbread: 0.6, gift: 0.7, blocks: 0.75, cottage: 0.6, picket: 0.55, mug: 0.6, spoon: 0.72, holly: 0.65, fur: 0.45, knit: 0.6, tinsel: 0.6 };
 const ZONE_FRICTION: Record<ZoneKind, number> = { ice: 0.25, snow: 14, tape: 4.5, conveyor: 1 };
 
 export const v = (p: Point) => vec(p[0], p[1]);
@@ -80,6 +86,7 @@ export type WorldEvent =
   | { type: 'break'; wall: number }
   | { type: 'teleport'; from: Vector; to: Vector }
   | { type: 'eject'; from: Vector }
+  | { type: 'deposit'; index: number }
   | { type: 'light'; index: number; left: number }
   | { type: 'lost'; reason: 'space' | 'blackhole' }
   | { type: 'glitch' }
@@ -139,6 +146,45 @@ export function noRestRadius(radius: number, strength: number): number {
   return strength > ROLLING_RESISTANCE ? radius * (1 - ROLLING_RESISTANCE / strength) : 0;
 }
 
+/** Where a sleigh is in its round trip: its middle, the way it's heading (docked: the way it'll leave), and whether it's docked. */
+export function ridePose(def: RideDef, t: number): RidePose {
+  const cycle = 2 * (def.travel + def.wait);
+  const u = ((((t + (def.phase ?? 0)) % cycle) + cycle) % cycle);
+  const from = v(def.from);
+  const to = v(def.to);
+  const out = to.sub(from).normalize();
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  if (u < def.wait) return { pos: from, dir: out, docked: true };
+  if (u < def.wait + def.travel) return { pos: from.add(to.sub(from).scale(ease((u - def.wait) / def.travel))), dir: out, docked: false };
+  if (u < 2 * def.wait + def.travel) return { pos: to, dir: out.negate(), docked: true };
+  return { pos: to.add(from.sub(to).scale(ease((u - 2 * def.wait - def.travel) / def.travel))), dir: out.negate(), docked: false };
+}
+
+/** The corners of a sleigh's bed at a pose. */
+export function rideBed(def: RideDef, pose: RidePose): Vector[] {
+  const along = vec(def.to[0] - def.from[0], def.to[1] - def.from[1]).normalize();
+  const across = vec(-along.y, along.x);
+  const a = along.scale(def.length / 2);
+  const c = across.scale(def.width / 2);
+  return [pose.pos.sub(a).sub(c), pose.pos.add(a).sub(c), pose.pos.add(a).add(c), pose.pos.sub(a).add(c)];
+}
+
+/**
+ * A sleigh's sides and front, which keep a ball in its bed: only its back is open, and a docked
+ * sleigh always has its back to the ice. Each wall is [from, to].
+ */
+export function rideWalls(def: RideDef, pose: RidePose): [Vector, Vector][] {
+  const [a, b, c, d] = rideBed(def, pose); // a-b and d-c run along it; b-c is the end toward `to`
+  const towardTo = pose.dir.dot(vec(def.to[0] - def.from[0], def.to[1] - def.from[1])) > 0;
+  return [[a, b], [d, c], towardTo ? [b, c] : [a, d]];
+}
+
+export interface RidePose {
+  pos: Vector;
+  dir: Vector;
+  docked: boolean;
+}
+
 export function moverPose(def: MoverDef, t: number): Pose {
   const m = def.motion;
   const phase = m.phase ?? 0;
@@ -178,9 +224,17 @@ export class CourseWorld {
   readonly bumpers: { pos: Vector; radius: number; restitution: number }[];
   readonly zones: { kind: ZoneKind; poly: Vector[]; friction: number; force: Vector }[];
   readonly staticWells: RuntimeWell[];
-  readonly bridges: { poly: Vector[]; period: number; on: number; phase: number }[];
+  readonly bridges: { poly: Vector[]; period: number; on: number; phase: number; cup: Vector | null }[];
   readonly teleporters: { a: Vector; b: Vector; aOut: Vector | null; bOut: Vector | null }[];
-  readonly cup: Vector;
+  /** Where the cup is now (it can move between lit platforms). */
+  cup: Vector;
+  readonly rides: RideDef[];
+  ridePoses: RidePose[] = [];
+  private prevRidePoses: RidePose[] = [];
+  /** Sleighs that pulled in this frame. */
+  private arrivals = new Set<number>();
+  /** The sleigh that just tipped the ball out: its soft bed doesn't hold the ball back on the way out. */
+  private tippedFrom: number | null = null;
   readonly lights: { pos: Vector; lit: boolean }[];
   poses: Pose[] = [];
   private prevPoses: Pose[] = [];
@@ -217,7 +271,8 @@ export class CourseWorld {
       force: z.force ? v(z.force) : Vector.Zero,
     }));
     this.staticWells = (hole.wells ?? []).map((w) => ({ pos: v(w.pos), radius: w.radius, strength: w.strength, core: w.core ?? 0, hill: !!w.hill, top: w.top ?? 0, eject: w.eject }));
-    this.bridges = (hole.bridges ?? []).map((b) => ({ poly: b.poly.map(v), period: b.period, on: b.on, phase: b.phase ?? 0 }));
+    this.bridges = (hole.bridges ?? []).map((b) => ({ poly: b.poly.map(v), period: b.period, on: b.on, phase: b.phase ?? 0, cup: b.cup ? v(b.cup) : null }));
+    this.rides = hole.rides ?? [];
     const facing = (deg?: number) => (deg === undefined ? null : vec(Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)));
     this.teleporters = (hole.teleporters ?? []).map((t) => ({ a: v(t.a), b: v(t.b), aOut: facing(t.aOut), bOut: facing(t.bOut) }));
 
@@ -262,6 +317,11 @@ export class CourseWorld {
     this.poses = (this.hole.movers ?? []).map((m) => moverPose(m, 0));
     this.prevPoses = this.poses;
     this.floats = (this.hole.floats ?? []).map((f) => ({ pos: v(f.pos), vel: vec(0, 0), radius: f.radius, mass: f.mass ?? 1.5 }));
+    this.ridePoses = this.rides.map((r) => ridePose(r, 0));
+    this.prevRidePoses = this.ridePoses;
+    this.arrivals.clear();
+    this.tippedFrom = null;
+    this.moveCup();
   }
 
   /** Advance the clock and move the moving parts. Call once per frame. */
@@ -270,7 +330,49 @@ export class CourseWorld {
     this.frameDt = Math.max(dt, 1e-4);
     this.prevPoses = this.poses;
     this.poses = (this.hole.movers ?? []).map((m) => moverPose(m, this.time));
+    this.prevRidePoses = this.ridePoses;
+    this.ridePoses = this.rides.map((r) => ridePose(r, this.time));
+    this.arrivals.clear();
+    this.ridePoses.forEach((p, i) => {
+      if (p.docked && !this.prevRidePoses[i].docked) this.arrivals.add(i);
+    });
     this.moveFloats(dt);
+    this.moveCup();
+  }
+
+  /** On a hole whose cup moves between platforms, it's in whichever one is lit. */
+  private moveCup() {
+    this.bridges.forEach((b, i) => {
+      if (b.cup && this.bridgeActive(i)) this.cup = b.cup;
+    });
+  }
+
+  /** The sleigh beds where they are now. */
+  rideBeds(): Vector[][] {
+    return this.rides.map((r, i) => rideBed(r, this.ridePoses[i]));
+  }
+
+  /**
+   * A ball in a sleigh's bed goes along with it; when the sleigh pulls in, the ball is tipped out
+   * ahead of it. Returns the sleigh that tipped it out, if one did.
+   */
+  private ride(ball: Ball): number | null {
+    if (this.tippedFrom !== null && !pointInPolygon(ball.pos, rideBed(this.rides[this.tippedFrom], this.ridePoses[this.tippedFrom]))) {
+      this.tippedFrom = null;
+    }
+    for (let i = 0; i < this.rides.length; i++) {
+      if (i === this.tippedFrom) continue;
+      const was = rideBed(this.rides[i], this.prevRidePoses[i]);
+      if (!pointInPolygon(ball.pos, was)) continue;
+      ball.pos = ball.pos.add(this.ridePoses[i].pos.sub(this.prevRidePoses[i].pos));
+      if (this.arrivals.has(i)) {
+        ball.vel = this.prevRidePoses[i].dir.scale(DEPOSIT_SPEED);
+        this.tippedFrom = i;
+        return i;
+      }
+      return null;
+    }
+    return null;
   }
 
   /** Floats slide, bounce off walls and each other, and slow to a stop. */
@@ -331,7 +433,13 @@ export class CourseWorld {
 
   onGround(p: Vector): boolean {
     if (this.ground.some((poly) => pointInPolygon(p, poly))) return true;
-    return this.bridges.some((b, i) => this.bridgeActive(i) && pointInPolygon(p, b.poly));
+    if (this.bridges.some((b, i) => this.bridgeActive(i) && pointInPolygon(p, b.poly))) return true;
+    return this.rides.some((r, i) => pointInPolygon(p, rideBed(r, this.ridePoses[i])));
+  }
+
+  /** On the fixed ground (not a bridge or a sleigh that might not be there later)? */
+  onSolidGround(p: Vector): boolean {
+    return this.ground.some((poly) => pointInPolygon(p, poly));
   }
 
   wells(): RuntimeWell[] {
@@ -344,6 +452,7 @@ export class CourseWorld {
 
   /** The cup is shut until every star is lit. */
   get cupOpen(): boolean {
+    if (this.bridges.some((b) => b.cup) && !this.bridges.some((b, i) => b.cup && this.bridgeActive(i))) return false;
     return this.lights.every((l) => l.lit);
   }
 
@@ -361,6 +470,7 @@ export class CourseWorld {
   forceAt(p: Vector, vel = Vector.Zero): { acc: Vector; friction: number } {
     let acc = Vector.Zero;
     let friction = this.hole.friction ?? 1;
+    if (this.rides.some((r, i) => i !== this.tippedFrom && pointInPolygon(p, rideBed(r, this.ridePoses[i])))) friction *= RIDE_FRICTION;
     for (const z of this.zones) {
       if (pointInPolygon(p, z.poly)) {
         friction *= z.friction;
@@ -420,6 +530,8 @@ export class CourseWorld {
    */
   stepResting(ball: Ball): WorldEvent[] {
     const events: WorldEvent[] = [];
+    const tipped = this.ride(ball);
+    if (tipped !== null) events.push({ type: 'deposit', index: tipped });
     this.collideMovers(ball, events);
     const floatHits = new Map<number, number>();
     this.collideFloats(ball, floatHits);
@@ -493,6 +605,12 @@ export class CourseWorld {
 
   step(ball: Ball, dt: number): WorldEvent[] {
     const events: WorldEvent[] = [];
+    const tipped = this.ride(ball);
+    if (tipped !== null) {
+      events.push({ type: 'deposit', index: tipped });
+      this.rollTime = 0;
+      this.slowTime = 0;
+    }
     const { acc, friction } = this.forceAt(ball.pos, ball.vel);
     ball.vel = ball.vel.add(acc.scale(dt));
 
@@ -559,6 +677,15 @@ export class CourseWorld {
         if (hit > 0) bumperHits.set(bi, Math.max(bumperHits.get(bi) ?? 0, hit));
       });
 
+      this.rides.forEach((r, ri) => {
+        for (const [a, b] of rideWalls(r, this.ridePoses[ri])) {
+          const hit = collideSegment(ball, a, b, RIDE_BOUNCE);
+          if (hit > wallHit) {
+            wallHit = hit;
+            wallStyle = 'fur';
+          }
+        }
+      });
       this.collideMovers(ball, events);
       this.collideFloats(ball, floatHits);
     }

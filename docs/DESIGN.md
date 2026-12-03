@@ -29,8 +29,8 @@ light all twelve and the star on top shines.
 | 7 | We Wish You a 'Mallow Christmas (a mug of cocoa) | Bumper cars: loose, springy marshmallows float in calm cocoa. The ornament knocks them like billiard balls (head-on, it bounces back); they slide, bounce off the mug, the spoon, the candy-cane stirrer and each other, and drift to a stop. A huddle of six rings the cup | 3 |
 | 8 | Deck the Holes | Holly-wreath wormholes between giant holly leaves; the ball comes out the far wreath's bow side | 4 |
 | 9 | Coal in One (a giant knitted stocking) | **Open space**: tee off from the fur cuff down a long leg with no walls (off the edge is lost in space) while lumps of coal tumble across it; the cup is up in the toe | 3 |
-| 10 | The Black Hole | Black-hole gravity, Santa's sleigh orbiting, chimney shortcut | 4 |
-| 11 | Aurora Planet | **Open space** again: light bridges that switch on and off | 3 |
+| 10 | I Saw Three Sleighs (two North Pole ice floes) | **Catch a ride**: an uncrossable gap with three reindeer sleighs shuttling across it; roll into the open back of a docked sleigh and it tips you out on the far floe | 3 |
+| 11 | O' Christmas Tee (the top of the tree) | Branches joined by light strings that blink on and off; the cup rides in four big bulbs that light one at a time, and a bulb that goes dark drops anything on it | 3 |
 | 12 | Twinkle Twinkle Little Par (the tree's star) | Finale: light the star in each of five points to open the cup; circling comets | 7 |
 
 ★ Hole 12 *is* the tree-topper star.

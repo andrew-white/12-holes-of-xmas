@@ -88,6 +88,14 @@ export const sfx = {
       tone(f * 2, 0.25, 'sine', 0.06, i * 0.13);
     });
   },
+  /** Sleigh bells, as a sleigh tips the ornament out. */
+  jingle() {
+    [2637, 3136, 2637, 3520].forEach((f, i) => tone(f, 0.09, 'triangle', 0.05, i * 0.05));
+  },
+  /** The cup hopping to another light. */
+  hop() {
+    tone(660, 0.14, 'sine', 0.07, 0, 1320);
+  },
   snow() {
     // Plowing into powder: a soft, low whump
     noise(0.16, 0.12, 250);

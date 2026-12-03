@@ -21,9 +21,10 @@
  * Hole 7 is a club remix of "We Wish You a Merry Christmas" (traditional English), in the same key as the sink jingle.
  * Hole 8 is a club remix of "Deck the Halls" (Welsh, traditional).
  * Hole 9 is a club remix of "In the Hall of the Mountain King" from Grieg's Peer Gynt (1875).
+ * Hole 10 is a club remix of "I Saw Three Ships" (traditional English).
+ * Hole 11 is a club remix of "O Tannenbaum" (German folk tune; Ernst Anschütz's words, 1824).
  * Hole 12 is a club remix of "Twinkle, Twinkle, Little Star" (French, 1700s) with a "Jingle Bells" tag.
  * The jingle for sinking a putt is the last line of "We Wish You a Merry Christmas" (traditional).
- * The other hole melodies are original; the Black Hole's opens with the shape of "God Rest Ye Merry, Gentlemen".
  */
 
 export type BassStyle = 'octave' | 'root8' | 'walk' | 'gallop' | 'funk' | 'waltz' | 'offbeat' | 'rolling' | 'hold' | 'none';
@@ -166,9 +167,26 @@ const doubleTime = (src: string) =>
     const [note, len = '2'] = t.split(':');
     return `${note}:${Number(len) / 2}`;
   }).join(' ');
-/** Up an octave. */
-const octaveUp = (src: string) => src.replace(/([A-G][#b]?)(\d)/g, (_, n: string, o: string) => `${n}${Number(o) + 1}`);
+/** Up (or down) an octave. */
+const octaveUp = (src: string, by = 1) => src.replace(/([A-G][#b]?)(\d)/g, (_, n: string, o: string) => `${n}${Number(o) + by}`);
 const SNEAK = 'K.......K......./..h...h...h...h./....c.......c...';
+
+// 10 I Saw Three Sleighs: "I Saw Three Ships" (G). Its 6/8 lilt becomes a long-short shuffle in 4/4.
+// Each phrase ends on "I", the pickup into the next.
+const SHIPS = `G5:6 G5:2 A5:6 B5:2 | D6:6 B5:2 A5:6 C6:2 | B5:6 G5:2 G5:6 B5:2 | A5:6 F#5:2 D5:6 D5:2
+  | G5:6 G5:2 A5:6 B5:2 | D6:6 B5:2 A5:6 C6:2 | B5:6 G5:2 G5:3 A5:3 B5:2 | A5:8 G5:6 D5:2`;
+const SHIPS_CHORDS = 'G G+D7 G D G G+D7 G D+G';
+const SHIPS_FILLS = 'r:16 | r:16 | r:16 | r:8 F#5 A5 D6 A5 | r:16 | r:16 | r:16 | r:8 G5 B5 D6 B5';
+const SHUFFLE_BELLS = 'j.....j.j.....j.'; // sleigh bells on the long-short
+
+// 11 O' Christmas Tee: "O Tannenbaum" (F). Each 3/4 bar is squared into 4/4 by holding its last long note.
+const TREE_A = 'F5:3 F5:1 F5:4 G5:8 | A5:3 A5:1 A5:10 A5:2 | G5:2 A5:2 Bb5:4 E5:8 | G5:4 F5:8 r:2 C5:2'; // "O Christmas tree..."
+const TREE_A_TO_B = 'F5:3 F5:1 F5:4 G5:8 | A5:3 A5:1 A5:10 A5:2 | G5:2 A5:2 Bb5:4 E5:8 | G5:4 F5:8 r:2 C6:2';
+const TREE_B = 'C6:2 A5:2 D6:10 C6:2 | C6:2 Bb5:2 Bb5:10 Bb5:2 | Bb5:2 G5:2 C6:10 Bb5:2 | Bb5:2 A5:2 A5:8 r:2 C5:2'; // "Not only green..."
+const TREE_A_CHORDS = 'F+C F C7 F';
+const TREE_B_CHORDS = 'Bb C7 C7 F';
+const TREE_FILLS = 'r:16 | r:12 C6 A5 | r:16 | r:8 A5 C6 F6 C6';
+const TWINKLE_HATS = '..h...h...h...h./j...............';
 
 // Building blocks for hole 12's remix of "Twinkle, Twinkle, Little Star" (in C).
 // 6 Over the Hill and Through the Snow: "Over the River and Through the Wood", its 6/8 trot squared into a 4/4 gallop.
@@ -702,31 +720,86 @@ export const SONGS = {
     ],
   },
 
-  // 10 The Black Hole: minor-key carol, full throttle.
+  // 10 I Saw Three Sleighs: a club remix of "I Saw Three Ships", jaunty as a sleigh ride.
   hole10: {
-    bpm: 176,
-    chords: 'Cm Cm Ab G Cm Fm Ab+G Cm+G',
+    bpm: 124,
+    chords: `
+      ${SHIPS_CHORDS}
+      G G+D7 G D
+      G G D D
+      ${SHIPS_CHORDS}
+      ${SHIPS_CHORDS}`,
     lead: `
-      C5:4 C5:4 G5:4 G5:4        | F5 Eb5 D5 C5 Bb4:4 C5:4    | D5 Eb5 F5 G5 Ab5:4 G5:4   | G5:4 F5 Eb5 D5:8
-      C6 C6 Eb6 G6 F6 Eb6 D6 C6  | Ab6:4 G6 F6 Eb6:4 C6:4     | Eb6:4 C6:4 D6:4 B5:4      | C6:6 G5:2 B5:4 D6:4`,
-    leadDuty: 0.25,
-    arp: 'updown',
-    bass: 'gallop',
-    drums: withFill('kkhsk.hskkhsk.ss', 'kkhsk.hsssssssss'),
+      ${SHIPS}
+      G5:6 G5:2 A5:6 B5:2 | D6:6 B5:2 A5:6 C6:2 | B5:6 G5:2 G5:6 B5:2 | A5:6 F#5:2 D5:8
+      ${rep('G5:4', 4)} | ${rep('B5:4', 4)} | ${rep('D6', 8)} | ${rep('D6:1', 8)} r:6 D5:2
+      ${SHIPS}
+      ${SHIPS}`,
+    counter: `
+      ${SHIPS_FILLS}
+      r:16 | r:16 | r:16 | r:16
+      ${rep('D5:4', 4)} | ${rep('G5:4', 4)} | ${rep('B5', 8)} | ${rep('A5:1', 8)} r:8
+      ${SHIPS_FILLS}
+      ${octaveUp(SHIPS, -1)}`,
+    leadDuty: 0.5,
+    counterDuty: 0.125,
+    echo: true,
+    sections: [
+      { bars: 8, arp: 'stab', bass: 'walk', drums: withFill(`${KICK}/${CLAP}/h.....h.h.....h./${SHUFFLE_BELLS}`, `${KICK}/${CLAP}/${SHUFFLE_BELLS}/........s.s.ssss`) },
+      { bars: 4, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x.....j.j.....j.', SHUFFLE_BELLS, SHUFFLE_BELLS, 'j.....j.j.j.jjjj'] },
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SHUFFLE_BELLS}`), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SHUFFLE_BELLS}`), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
-  // 11 Aurora Planet: shimmering, lydian-bright.
+  // 11 O' Christmas Tee: a club remix of "O Tannenbaum", twinkling like the lights on the tree.
+  // The tune's first phrase twice, its middle as the breakdown, then the whole song as the drop.
   hole11: {
-    bpm: 136,
-    chords: 'Bb C Bb C Gm C Eb+F Bb',
+    bpm: 122,
+    chords: `
+      ${TREE_A_CHORDS} ${TREE_A_CHORDS}
+      ${TREE_B_CHORDS}
+      ${TREE_A_CHORDS}
+      ${TREE_A_CHORDS} ${TREE_A_CHORDS} ${TREE_B_CHORDS} ${TREE_A_CHORDS}`,
     lead: `
-      D5 F5 Bb5 C6 D6:4 F6:4     | E6:6 D6:2 C6:4 G5:4        | F5 Bb5 D6 F6 E6:4 D6:4     | C6:4 E6:4 G6:8
-      G6 F6 D6 Bb5 D6:4 G5:4     | E6 G6 C7:4 B6 G6 E6:4      | G6:4 Eb6:4 F6:4 C6:4       | D6:8 F5:4 Bb5:4`,
-    leadDuty: 0.25,
+      ${TREE_A} | ${TREE_A_TO_B}
+      ${TREE_B}
+      ${TREE_A}
+      ${TREE_A} | ${TREE_A_TO_B} | ${TREE_B} | ${TREE_A}`,
+    counter: `
+      ${TREE_FILLS} | ${TREE_FILLS}
+      D5:16 | E5:16 | E5:16 | C5:16
+      ${rep('C5:4', 4)} | ${rep('F5:4', 4)} | ${rep('G5', 8)} | ${rep('C6:1', 8)} r:8
+      ${TREE_FILLS} | ${TREE_FILLS} | ${octaveUp(TREE_B, -1)} | ${octaveUp(TREE_A, -1)}`,
+    leadDuty: 0.5,
+    counterDuty: 0.125,
     echo: true,
-    arp: 'up',
-    bass: 'octave',
-    drums: withFill('k.h.s.h.k.hhs.hj', 'k.h.s.h.k.s.ssjj'),
+    sections: [
+      { bars: 8, arp: 'up', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${TWINKLE_HATS}`, `${KICK}/${CLAP}/........s.s.ssss`) },
+      { bars: 4, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x.......j.......', 'j.......j.......', 'j.......j.......', 'j...j...j.j.jjjj'] },
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
   },
 
   // 12 Twinkle Twinkle Little Par: the finale, under the star at the top of the tree.
