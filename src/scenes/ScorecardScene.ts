@@ -15,6 +15,8 @@ import { type MapActivation, fade } from './HoleScene';
 export interface ScorecardActivation {
   /** True straight after sinking the last hole: going back then lights the star on the map. */
   finale?: boolean;
+  /** Open on the leaderboard (from the map's Leaderboard button) rather than your card. */
+  board?: boolean;
 }
 
 const CX = art.VIEW_W / 2;
@@ -177,7 +179,8 @@ export class ScorecardScene extends ex.Scene {
     this.nameBox.value = this.name;
     this.owner = null;
     this.checkAt = this.name ? 0 : null;
-    this.build();
+    if (ctx.data?.board) this.showBoard(false);
+    else this.build();
   }
 
   override onDeactivate(): void {
@@ -446,6 +449,7 @@ export class ScorecardScene extends ex.Scene {
         this.name = cleanName(this.name);
         this.nameBox.value = this.name;
         this.owner = { name: this.name, owner: 'you' };
+        this.cardSeen = true;
         this.showBoards(boards);
         sfx.unlock();
       },
@@ -497,9 +501,10 @@ export class ScorecardScene extends ex.Scene {
   // ---------------------------------------------------------------------------------------------
   // The leaderboard
 
-  private showBoard() {
+  /** `fromCard` is false when coming straight from the map, so the card still inks in if you go to it. */
+  private showBoard(fromCard = true) {
     this.view = 'board';
-    this.cardSeen = true;
+    if (fromCard) this.cardSeen = true;
     this.boardState = { status: 'loading' };
     this.build();
     const id = ++this.request;
@@ -521,7 +526,6 @@ export class ScorecardScene extends ex.Scene {
     this.boardState = { status: 'ready', boards };
     this.tab = boards.clean.you ? 'clean' : 'all';
     this.view = 'board';
-    this.cardSeen = true;
     this.pending = 'build';
   }
 
@@ -559,8 +563,13 @@ export class ScorecardScene extends ex.Scene {
     if (state.status === 'error') {
       this.reveal(makeButton('Try again', CX - 90, 300, 180, ACTIONS.h, true, () => this.showBoard(), 30), 0, 'fade');
     }
-    this.reveal(makeButton('My scorecard', CX - 215, y, 200, ACTIONS.h, false, () => this.showCard(), 30), 0.3, 'fade');
-    this.reveal(makeButton('Back to the tree', CX - 5, y, 220, ACTIONS.h, true, () => this.back(), 30), 0.3, 'fade');
+    // Your card is only here once you've played every hole
+    if (this.results()) {
+      this.reveal(makeButton('My scorecard', CX - 215, y, 200, ACTIONS.h, false, () => this.showCard(), 30), 0.3, 'fade');
+      this.reveal(makeButton('Back to the tree', CX - 5, y, 220, ACTIONS.h, true, () => this.back(), 30), 0.3, 'fade');
+    } else {
+      this.reveal(makeButton('Back to the tree', CX - 110, y, 220, ACTIONS.h, true, () => this.back(), 30), 0.3, 'fade');
+    }
   }
 
   /** "Clean runs · All runs · Fastest": the one showing is inked in red and underlined. */

@@ -4,10 +4,12 @@ import { type MapMoon, mapMoon, moonGraphic } from '../art/mapOrnaments';
 import { beatPulse, music } from '../audio/music';
 import { isMuted, sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
+import { leaderboardEnabled } from '../leaderboard';
 import { clearProgress, formatTime, hasProgress, isUnlocked, loadProgress, setDevUnlockAll, setTimerShown, timerShown, totalTime } from '../progress';
 import { addStarfield } from '../starfield';
 import { BERRY, CREAM, FROST, GOLD, INK, type Label, fitSize, makeButton, screenText, text } from '../ui';
 import { type MapActivation, fade } from './HoleScene';
+import type { ScorecardActivation } from './ScorecardScene';
 
 const ORNAMENT_R = 30;
 const TAU = Math.PI * 2;
@@ -131,9 +133,10 @@ export class MapScene extends ex.Scene {
     void this.engine.goToScene(`hole${hole.id}`, { sourceOut: fade('out'), destinationIn: fade('in') });
   }
 
-  private openScorecard() {
+  private openScorecard(board = false) {
     if (this.confirm.length) return;
-    void this.engine.goToScene('scorecard', { sourceOut: fade('out'), destinationIn: fade('in') });
+    sfx.click();
+    void this.engine.goToScene<ScorecardActivation>('scorecard', { sceneActivationData: { board }, sourceOut: fade('out'), destinationIn: fade('in') });
   }
 
   private refreshTexts() {
@@ -277,7 +280,13 @@ export class MapScene extends ex.Scene {
     const shown = timerShown();
     add(makeButton(shown ? 'Hide timer' : 'Show timer', 1095, 660, 160, 40, false, () => this.toggleTimer(), 60));
     if (hasProgress()) add(makeButton('Start over', 925, 660, 160, 40, false, () => this.openReset(), 60));
-    if (allDone) add(makeButton('Scorecard', 25, 660, 160, 40, true, () => this.openScorecard(), 60));
+    // The board is open to everyone, whether or not they've finished; your card once you have
+    let left = 25;
+    if (allDone) {
+      add(makeButton('Scorecard', left, 660, 160, 40, true, () => this.openScorecard(), 60));
+      left += 170;
+    }
+    if (leaderboardEnabled) add(makeButton('Leaderboard', left, 660, 160, 40, !allDone, () => this.openScorecard(true), 60));
 
     this.refreshTexts();
     this.showInfo(null);
