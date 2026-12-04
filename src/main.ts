@@ -3,9 +3,10 @@ import { VIEW_H, VIEW_W } from './art/draw';
 import { HOLES } from './holes';
 import { HoleScene } from './scenes/HoleScene';
 import { MapScene } from './scenes/MapScene';
+import { ScorecardScene } from './scenes/ScorecardScene';
 import { TitleScene } from './scenes/TitleScene';
 
-const scenes: Record<string, ex.Scene> = { title: new TitleScene(), map: new MapScene(HOLES) };
+const scenes: Record<string, ex.Scene> = { title: new TitleScene(), map: new MapScene(HOLES), scorecard: new ScorecardScene(HOLES) };
 HOLES.forEach((hole, i) => {
   const next = HOLES[i + 1];
   scenes[`hole${hole.id}`] = new HoleScene(hole, next ? `hole${next.id}` : null);

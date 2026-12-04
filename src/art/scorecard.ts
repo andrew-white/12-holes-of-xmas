@@ -1,0 +1,88 @@
+import * as ex from 'excalibur';
+import { drawLine, lineWidth } from './lettering';
+
+/**
+ * The final scorecard, inked onto paper: column headings, then one row per hole with its number
+ * and name, dot leaders, its score against par, and how many times it was retried.
+ */
+
+export interface ScoreRow {
+  id: number;
+  name: string;
+  /** Best strokes minus par. */
+  diff: number;
+  retries: number;
+}
+
+const INK = '#4a2414';
+const HEAD = '#1c6b42';
+/** Scores are always green and retries always red: in golf a minus is good, so red would mislead. */
+export const SCORE_COLOR = '#1c7a46';
+export const RETRY_COLOR = '#c81e3a';
+
+/** "+2", "0", "-1": a score against par. */
+export function formatDiff(diff: number): string {
+  return diff > 0 ? `+${diff}` : `${diff}`;
+}
+
+/** Column centres, as fractions of the table's width. */
+const SCORE_AT = 0.79;
+const RETRIES_AT = 0.93;
+
+const canvas = (width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) =>
+  new ex.Canvas({ width, height, cache: true, quality: 2, smoothing: true, draw });
+
+function centred(ctx: CanvasRenderingContext2D, str: string, x: number, y: number, cap: number, color: string, weight: number) {
+  drawLine(ctx, str, x - lineWidth(str, cap, weight) / 2, y, cap, { color, weight });
+}
+
+export const HEADER_HEIGHT = 26;
+
+export function scorecardHeader(width: number): ex.Canvas {
+  return canvas(width, HEADER_HEIGHT, (ctx) => {
+    const cap = 10;
+    drawLine(ctx, 'Hole', 4, 6, cap, { color: HEAD, weight: 1.6 });
+    centred(ctx, 'Score', width * SCORE_AT, 6, cap, HEAD, 1.6);
+    centred(ctx, 'Retries', width * RETRIES_AT, 6, cap, HEAD, 1.6);
+    ctx.strokeStyle = 'rgba(74, 36, 20, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, HEADER_HEIGHT - 3);
+    ctx.lineTo(width, HEADER_HEIGHT - 3);
+    ctx.stroke();
+  });
+}
+
+export function scorecardRow(row: ScoreRow, width: number, height: number, banded: boolean): ex.Canvas {
+  return canvas(width, height, (ctx) => {
+    const cap = Math.round(height * 0.5);
+    const y = (height - cap) / 2;
+    const scoreX = width * SCORE_AT;
+    const numberW = lineWidth('12.', cap, 1.6);
+    const nameX = numberW + 14;
+    const scoreLeft = scoreX - lineWidth('+00', cap, 1.8) / 2;
+    const nameRoom = scoreLeft - 26 - nameX;
+
+    // Faint banding, so the eye can follow a row across the leaders
+    if (banded) {
+      ctx.fillStyle = 'rgba(160, 110, 50, 0.1)';
+      ctx.fillRect(0, 0, width, height);
+    }
+    const num = `${row.id}.`;
+    drawLine(ctx, num, numberW - lineWidth(num, cap, 1.6), y, cap, { color: INK, weight: 1.6 });
+    // Long names shrink to fit, sitting on the same baseline
+    const nc = Math.min(cap, (cap * nameRoom) / lineWidth(row.name, cap, 1.6));
+    drawLine(ctx, row.name, nameX, y + (cap - nc), nc, { color: INK, weight: 1.6 });
+
+    // Dot leaders from the end of the name to the score
+    ctx.fillStyle = 'rgba(74, 36, 20, 0.45)';
+    for (let x = nameX + lineWidth(row.name, nc, 1.6) + 10; x < scoreLeft - 8; x += 7) {
+      ctx.beginPath();
+      ctx.arc(x, y + cap - 1, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    centred(ctx, formatDiff(row.diff), scoreX, y, cap, SCORE_COLOR, 1.8);
+    centred(ctx, `${row.retries}`, width * RETRIES_AT, y, cap, RETRY_COLOR, 1.8);
+  });
+}

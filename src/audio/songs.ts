@@ -20,10 +20,11 @@
  * Hole 6 is a club remix of "Over the River and Through the Wood" (Lydia Maria Child's 1844 poem, traditional tune).
  * Hole 7 is a club remix of "We Wish You a Merry Christmas" (traditional English), in the same key as the sink jingle.
  * Hole 8 is a club remix of "Deck the Halls" (Welsh, traditional).
- * Hole 9 is a club remix of "In the Hall of the Mountain King" from Grieg's Peer Gynt (1875).
+ * Hole 9 is a club remix of "Good King Wenceslas" (the tune is "Tempus adest floridum", Piae Cantiones, 1582).
  * Hole 10 is a club remix of "I Saw Three Ships" (traditional English).
  * Hole 11 is a club remix of "O Tannenbaum" (German folk tune; Ernst Anschütz's words, 1824).
  * Hole 12 is a club remix of "Twinkle, Twinkle, Little Star" (French, 1700s) with a "Jingle Bells" tag.
+ * The scorecard is a club remix of the March from Tchaikovsky's Nutcracker (1892).
  * The jingle for sinking a putt is the last line of "We Wish You a Merry Christmas" (traditional).
  */
 
@@ -150,26 +151,42 @@ const WISH_FILLS = 'r:16 | r:8 G5 C6 E6 C6 | r:16 | r:8 F#5 A5 D6 A5 | r:16 | r:
 const HAPPY = 'E5:6 A5:6 F#5:4 | G5:16 | E5:6 A5:6 F#5:4 | G5:12 D5:4'; // "and a happy New Year"
 const BOUNCE = 'j.....j.....j...'; // sleigh bells on the 3-3-2
 
-// 9 Coal in One: "In the Hall of the Mountain King" (B minor). It sneaks in plucked, then speeds up, as Grieg's does.
-const MOUNTAIN_KING = `B4 C#5 D5 E5 F#5 D5 F#5:4 | F5 C#5 F5:4 E5 C5 E5:4 | B4 C#5 D5 E5 F#5 D5 F#5 B5 | A5 F#5 D5 F#5 A5:8
-  | F#5 G#5 A#5 B5 C#6 A#5 C#6:4 | D6 A#5 D6:4 C#6 A#5 C#6:4 | F#5 G#5 A#5 B5 C#6 A#5 C#6 F#6 | E6 C#6 A#5 C#6 E6:8`;
-const KING_CHORDS = 'Bm C#+C Bm D F# Bb+F# F# F#7';
-/** Each note cut short, like plucked strings. */
-const pluck = (src: string) =>
-  src.split(/\s+/).filter(Boolean).map((t) => {
-    const [note, len = '2'] = t.split(':');
-    return t === '|' || note === 'r' || Number(len) < 2 ? t : `${note}:1 r:${Number(len) - 1}`;
-  }).join(' ');
-/** Twice as fast: every length halved. */
-const doubleTime = (src: string) =>
-  src.split(/\s+/).filter(Boolean).map((t) => {
-    if (t === '|') return t;
-    const [note, len = '2'] = t.split(':');
-    return `${note}:${Number(len) / 2}`;
-  }).join(' ');
 /** Up (or down) an octave. */
 const octaveUp = (src: string, by = 1) => src.replace(/([A-G][#b]?)(\d)/g, (_, n: string, o: string) => `${n}${Number(o) + by}`);
-const SNEAK = 'K.......K......./..h...h...h...h./....c.......c...';
+
+// 9 Coal in One: "Good King Wenceslas" (G), the carol about gathering winter fuel. The last
+// line's long ending is folded into one bar so the tune is a tidy 16.
+const WENCES_A = 'G5:4 G5:4 G5:4 A5:4 | G5:4 G5:4 D5:8 | E5:4 D5:4 E5:4 F#5:4 | G5:8 G5:8'; // twice
+const WENCES_B = 'D6:4 C6:4 B5:4 A5:4 | B5:4 A5:4 G5:8 | E5:4 D5:4 E5:4 F#5:4 | G5:8 G5:8';
+const WENCES_C = 'D5:4 D5:4 E5:4 F#5:4 | G5:4 G5:4 A5:8 | D6:4 C6:4 B5:4 A5:4 | G5:4 C6:4 G5:8';
+const WENCES = `${WENCES_A} | ${WENCES_A} | ${WENCES_B} | ${WENCES_C}`;
+const WENCES_CHORDS = 'G Em+D C+D G  G Em+D C+D G  G+D G C+D G  D Em+D G+D C+G';
+const WENCES_FILLS = rep('r:16 | r:8 B5 D6 G6 D6 | r:16 | r:8 D6 B5 G5 D5', 4);
+
+// Building blocks for the scorecard's remix of the Nutcracker March (in G). The fanfare's triplets
+// are squared into an 8th and two 16ths, and its quick runs into a single pickup note.
+const FANFARE = 'D5:2 r:2 D5:2 D5:1 D5:1 E5:2 r:2 E5:2 r:2';
+const MARCH_HEAD = `${FANFARE} | F#5:2 r:2 D5:2 r:2 E5:8 | ${FANFARE} | F#5:2 r:2 D5:2 r:2 E5:6 r:1 E4:1`;
+const MARCH_A = `${MARCH_HEAD}
+  | C5:2 r:1 D5:1 C5:2 r:1 B4:1 A4:2 r:1 G4:1 F#4:2 r:1 D4:1 | B4:2 r:1 C5:1 B4:2 r:1 A4:1 G4:2 r:1 F#4:1 E4:2 r:1 G4:1
+  | F#4:2 r:1 E4:1 D#4:2 r:1 A4:1 G4:2 r:1 F#4:1 E4:2 r:1 B4:1 | C5:2 r:1 B4:1 A4:2 r:1 G4:1 D5:2 r:1 C#6:1 D6:2 r:2`;
+const MARCH_A2 = `${MARCH_HEAD}
+  | C5:2 r:1 D5:1 C5:2 r:1 B4:1 A4:2 r:1 G4:1 F#4:2 r:1 A4:1 | D5:2 r:1 E5:1 D5:2 r:1 C5:1 B4:2 r:1 A4:1 G4:2 r:1 B4:1
+  | E5:2 r:1 D5:1 C5:2 r:1 E5:1 F#5:2 r:1 E5:1 D5:2 r:1 F#5:1`;
+/** The second half's last bar: on into the minor middle section, or home to G. */
+const MARCH_TO_MINOR = `${MARCH_A2} | G5:2 r:1 F#5:1 E5:2 r:1 F#5:1 D#5:2 r:1 A#5:1 B5:2 r:2`;
+const MARCH_HOME = `${MARCH_A2} | G5:2 r:1 F#5:1 E5:2 r:1 F#5:1 G5:4 r:4`;
+const MARCH_A_CHORDS = 'G D+Em G D+Em Am+D G+Em B7+Em Am+D7';
+const MARCH_A2_CHORDS = 'G D+Em G D+Em Am+D G C+D';
+/** The middle section, in E minor. */
+const MARCH_MINOR = `B5:2 r:2 B5:2 B5:1 B5:1 G5:2 r:2 E5:2 r:2 | C5:2 r:2 A4:2 r:2 F#4:2 r:1 A#5:1 B5:2 r:1 F#5:1
+  | G5:2 r:1 D#5:1 E5:2 r:1 B4:1 C5:2 r:1 G#4:1 A4:2 r:1 B4:1 | C5:2 r:1 D#5:1 E5:2 r:1 F5:1 F#5:2 r:1 A#5:1 B5:2 r:2
+  | B5:2 r:2 B5:2 B5:1 B5:1 G5:2 r:2 E5:2 r:2 | C5:2 r:2 A4:2 r:2 F#4:2 B5:1 r:1 A#5:1 r:1 A5:1 r:1
+  | G5:1 r:1 F#5:1 r:1 E5:1 r:1 D5:1 r:1 C5:1 r:1 B4:1 r:1 A4:1 r:1 G4:1 r:1 | F#4:1 r:1 E4:1 r:1 D4:1 r:1 C4:1 C#6:1 D6:2 r:2 D4:2 r:2`;
+const MARCH_MINOR_CHORDS = 'Em Am+B7 Em+Am Am+B7 Em Am+D7 G+C D7';
+/** Long notes ringing over the fanfare. */
+const MARCH_HOLD_A = 'B5:16 | A5:8 G5:8 | B5:16 | A5:8 G5:8 | C6:8 A5:8 | B5:8 G5:8 | B5:8 G5:8 | A5:8 F#5:8';
+const MARCH_HOLD_A2 = 'B5:16 | A5:8 G5:8 | B5:16 | A5:8 G5:8 | C6:8 A5:8 | B5:16 | C6:8 A5:8';
 
 // 10 I Saw Three Sleighs: "I Saw Three Ships" (G). Its 6/8 lilt becomes a long-short shuffle in 4/4.
 // Each phrase ends on "I", the pickup into the next.
@@ -187,6 +204,7 @@ const TREE_A_CHORDS = 'F+C F C7 F';
 const TREE_B_CHORDS = 'Bb C7 C7 F';
 const TREE_FILLS = 'r:16 | r:12 C6 A5 | r:16 | r:8 A5 C6 F6 C6';
 const TWINKLE_HATS = '..h...h...h...h./j...............';
+
 
 // Building blocks for hole 12's remix of "Twinkle, Twinkle, Little Star" (in C).
 // 6 Over the Hill and Through the Snow: "Over the River and Through the Wood", its 6/8 trot squared into a 4/4 gallop.
@@ -678,34 +696,44 @@ export const SONGS = {
     ],
   },
 
-  // 9 Coal in One: a club remix of "In the Hall of the Mountain King".
-  // Plucked and sneaking, then a build where the theme runs twice as fast, then the drop: the theme
-  // in full, and again at double time as Grieg's runs away with itself.
+  // 9 Coal in One: a club remix of "Good King Wenceslas", stately then stomping. The whole tune
+  // over a walking bass, a music-box break, a build, then the tune as the drop.
   hole9: {
     bpm: 128,
     chords: `
-      ${KING_CHORDS}
-      Bm Bm F# F#7
-      ${KING_CHORDS}
-      Bm+C# Bm+D F#+Bb F#+F#7 Bm+C# Bm+D F#+Bb F#+F#7`,
+      ${WENCES_CHORDS}
+      G+D G C+D G
+      G C D D7+r
+      ${WENCES_CHORDS}`,
     lead: `
-      ${pluck(MOUNTAIN_KING)}
-      ${doubleTime(MOUNTAIN_KING)}
-      ${octaveUp(MOUNTAIN_KING)}
-      ${octaveUp(doubleTime(MOUNTAIN_KING))} | ${octaveUp(doubleTime(MOUNTAIN_KING))}`,
+      ${WENCES}
+      ${WENCES_B}
+      G4 G4 D5 D5 G4 G4 D5 D5 | ${rep('E5', 8)} | ${rep('F#5', 8)} | ${rep('A5:1', 8)} r:8
+      ${WENCES}`,
     counter: `
-      ${rep('r:16', 8)}
-      ${rep('r:16', 4)}
-      ${MOUNTAIN_KING}
-      ${doubleTime(MOUNTAIN_KING)} | ${doubleTime(MOUNTAIN_KING)}`,
-    leadDuty: 0.25,
+      ${WENCES_FILLS}
+      B5:16 | D5:16 | C5:8 D5:8 | B4:16
+      r:16 | ${rep('C5', 8)} | ${rep('D5', 8)} | ${rep('F#5:1', 8)} r:8
+      ${octaveUp(WENCES, -1)}`,
+    leadDuty: 0.5,
     counterDuty: 0.125,
+    echo: true,
     sections: [
-      // Sneaking in: plucked, over a ticking hat and a heartbeat kick
-      { bars: 8, arp: 'stab', bass: 'gallop', leadDuty: 0.25, drums: withFill(SNEAK, `${SNEAK}/............s.ss`) },
-      // Build: the theme speeds up
-      { bars: 4, arp: 'up', bass: 'hold', build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
-      // Drop: the theme in full, then at double time
+      // The tune, stately, with sleigh bells
+      {
+        bars: 16,
+        arp: 'stab',
+        bass: 'walk',
+        drums: [
+          ...withFill(`${KICK}/${CLAP}/${SLEIGH}`, `${KICK}/${CLAP}/${SLEIGH}/........s.s.ssss`),
+          ...withFill(`${KICK}/${CLAP}/${OPEN}/${SLEIGH}`, `${KICK}/${CLAP}/........s.s.ssss`),
+        ],
+      },
+      // Music box
+      { bars: 4, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x...j...j...j...', 'j...j...j...j...', 'j...j...j...j...', 'j...j...j.j.jjjj'] },
+      // Build
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // Drop
       {
         bars: 16,
         arp: 'club',
@@ -713,8 +741,8 @@ export const SONGS = {
         lead: 'super',
         leadDuty: 0.25,
         drums: [
-          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${DROP}/........s.s.ssss`,
-          `${DROP}/x...............`, ...Array<string>(6).fill(DROP), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SLEIGH}`), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SLEIGH}`), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
         ],
       },
     ],
@@ -832,6 +860,58 @@ export const SONGS = {
       // Verse, with sleigh bells
       { bars: 8, arp: 'stab', bass: 'offbeat', drums: withFill(`${KICK}/${CLAP}/${SLEIGH}`, `${KICK}/${CLAP}/${SLEIGH}/........s.s.ssss`) },
       // Music box
+      { bars: 8, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x...j...j...j...', ...Array<string>(6).fill('j...j...j...j...'), 'j...j...j.j.jjjj'] },
+      // Build
+      { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },
+      // Drop
+      {
+        bars: 16,
+        arp: 'club',
+        bass: 'rolling',
+        lead: 'super',
+        leadDuty: 0.25,
+        drums: [
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SLEIGH}`), `${DROP}/........s.s.ssss`,
+          `${DROP}/x...............`, ...Array<string>(6).fill(`${DROP}/${SLEIGH}`), `${KICK}/${CLAP}/${OPEN}/........ssssssss`,
+        ],
+      },
+    ],
+  },
+
+  // The scorecard after the last hole: a club remix of the Nutcracker March. The fanfare over an
+  // oom-pah bass, the minor middle section as a music-box break, a build, then the fanfare as the drop.
+  scorecard: {
+    bpm: 132,
+    chords: `
+      ${MARCH_A_CHORDS} ${MARCH_A2_CHORDS} Em+B7
+      ${MARCH_MINOR_CHORDS}
+      G C D D7+r
+      ${MARCH_A_CHORDS} ${MARCH_A2_CHORDS} C+G`,
+    lead: `
+      ${MARCH_A} | ${MARCH_TO_MINOR}
+      ${MARCH_MINOR}
+      D5 D5 G5 G5 D5 D5 G5 G5 | ${rep('A5', 8)} | ${rep('B5', 8)} | ${rep('D6:1', 8)} r:8
+      ${MARCH_A} | ${MARCH_HOME}`,
+    counter: `
+      ${MARCH_HOLD_A} | ${MARCH_HOLD_A2} | G5:8 F#5:8
+      E5:16 | C5:8 B4:8 | E5:8 C5:8 | C5:8 B4:8 | E5:16 | C5:8 C5:8 | B4:8 C5:8 | A4:16
+      r:16 | ${rep('C5', 8)} | ${rep('D5', 8)} | ${rep('F#5:1', 8)} r:8
+      ${MARCH_HOLD_A} | ${MARCH_HOLD_A2} | G5:8 B5:8`,
+    leadDuty: 0.25,
+    counterDuty: 0.125,
+    echo: true,
+    sections: [
+      // The fanfare, marching, with sleigh bells
+      {
+        bars: 16,
+        arp: 'stab',
+        bass: 'octave',
+        drums: [
+          ...withFill(`${KICK}/${CLAP}/${SLEIGH}`, `${KICK}/${CLAP}/${SLEIGH}/........s.s.ssss`),
+          ...withFill(`${KICK}/${CLAP}/${OPEN}/${SLEIGH}`, `${KICK}/${CLAP}/........s.s.ssss`),
+        ],
+      },
+      // Music box: the minor middle section
       { bars: 8, arp: 'updown', bass: 'hold', leadDuty: 0.125, drums: ['x...j...j...j...', ...Array<string>(6).fill('j...j...j...j...'), 'j...j...j.j.jjjj'] },
       // Build
       { bars: 4, arp: 'up', bass: 'hold', leadDuty: 0.25, build: true, drums: ['s...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss', 'ssssssss........'] },

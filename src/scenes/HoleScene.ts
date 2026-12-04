@@ -6,7 +6,9 @@ import { sfx, toggleMute, unlock } from '../audio/sfx';
 import { BALL_RADIUS, BELT_SPEED, CUP_RADIUS, LIGHT_RADIUS, CourseWorld, hillHeight, type WorldEvent, noRestRadius, puttSpeed, v } from '../course/world';
 import type { HoleDef } from '../holes/types';
 import type { Ball } from '../physics';
-import { loadProgress, recordScore } from '../progress';
+import { HOLES } from '../holes';
+import { completedCount, loadProgress, recordAttempt, recordScore } from '../progress';
+import type { ScorecardActivation } from './ScorecardScene';
 import { addStarfield } from '../starfield';
 import { GlobeSnow } from '../art/globeSnow';
 import { berries, wormhole, WREATH_BOWS } from '../art/holly';
@@ -373,7 +375,7 @@ export class HoleScene extends ex.Scene {
         if (this.state === 'aiming') this.cancelAim();
         else this.goToMap();
       }
-      if (e.key === ex.Keys.Enter && this.state === 'sunk') this.goToMap(this.hole.id);
+      if (e.key === ex.Keys.Enter && this.state === 'sunk') this.finish();
       if (import.meta.env.DEV && e.key === ex.Keys.N && this.nextSceneKey) {
         void this.engine.goToScene(this.nextSceneKey);
       }
@@ -428,6 +430,7 @@ export class HoleScene extends ex.Scene {
     this.ball.vel = this.aim.dir.scale(puttSpeed(power));
     this.aim.power = 0;
     this.strokes++;
+    if (this.strokes === 1) recordAttempt(this.hole.id);
     this.course.startRoll();
     this.state = 'rolling';
     this.updateHud();
@@ -468,6 +471,17 @@ export class HoleScene extends ex.Scene {
       sourceOut: fade('out'),
       destinationIn: fade('in'),
     });
+  }
+
+  /** After sinking: back to the map, or, once the last hole completes the course, the scorecard. */
+  private finish() {
+    if (this.nextSceneKey === null && completedCount() >= HOLES.length) {
+      void this.engine.goToScene<ScorecardActivation>('scorecard', {
+        sceneActivationData: { finale: true },
+        sourceOut: fade('out'),
+        destinationIn: fade('in'),
+      });
+    } else this.goToMap(this.hole.id);
   }
 
   private showIntro() {
@@ -826,7 +840,7 @@ export class HoleScene extends ex.Scene {
     items.push(screenText(text(line, 22, INK, ink), cx, cy - 12, 201));
     if (newBest) items.push(screenText(text('New best!', 22, PINE, { ...ink, weight: 1.9 }), cx, cy + 20, 201));
     items.push(makeButton('Retry', cx - 185, cy + 72, 170, 50, false, () => this.resetRound()));
-    items.push(makeButton('Continue', cx + 15, cy + 72, 170, 50, true, () => this.goToMap(this.hole.id)));
+    items.push(makeButton('Continue', cx + 15, cy + 72, 170, 50, true, () => this.finish()));
 
     for (const it of items) {
       if (it instanceof ex.Actor) {

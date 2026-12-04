@@ -131,6 +131,11 @@ export class MapScene extends ex.Scene {
     void this.engine.goToScene(`hole${hole.id}`, { sourceOut: fade('out'), destinationIn: fade('in') });
   }
 
+  private openScorecard() {
+    if (this.confirm.length) return;
+    void this.engine.goToScene('scorecard', { sourceOut: fade('out'), destinationIn: fade('in') });
+  }
+
   private refreshTexts() {
     const best = loadProgress().best;
     const done = this.holes.filter((h) => best[h.id] !== undefined);
@@ -266,6 +271,7 @@ export class MapScene extends ex.Scene {
     }
 
     if (done > 0) add(makeButton('Start over', 1095, 660, 160, 40, false, () => this.openReset(), 60));
+    if (allDone) add(makeButton('Scorecard', 25, 660, 160, 40, true, () => this.openScorecard(), 60));
 
     this.refreshTexts();
     this.showInfo(null);

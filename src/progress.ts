@@ -6,6 +6,12 @@ const OLD_KEY = 'twelve-holes-progress-v1'; // before The Black Hole moved from 
 export interface Progress {
   /** hole id -> best strokes */
   best: Record<number, number>;
+  /**
+   * hole id -> how many times it's been played (an attempt starts with its first putt). Every
+   * attempt after the first is a retry: the retry button, leaving mid-hole, or replaying a finished
+   * hole. Saves from before this was tracked count one attempt for each finished hole.
+   */
+  attempts?: Record<number, number>;
 }
 
 let cache: Progress | null = null;
@@ -47,6 +53,24 @@ export function recordScore(holeId: number, strokes: number): boolean {
     return true;
   }
   return false;
+}
+
+/** Count the start of a new attempt at a hole (call on its first putt). */
+export function recordAttempt(holeId: number) {
+  const p = loadProgress();
+  p.attempts ??= {};
+  p.attempts[holeId] = attempts(holeId) + 1;
+  save();
+}
+
+function attempts(holeId: number): number {
+  const p = loadProgress();
+  return p.attempts?.[holeId] ?? (p.best[holeId] !== undefined ? 1 : 0);
+}
+
+/** How many times a hole has been started over. */
+export function retryCount(holeId: number): number {
+  return Math.max(0, attempts(holeId) - 1);
 }
 
 export function isUnlocked(holeId: number): boolean {
