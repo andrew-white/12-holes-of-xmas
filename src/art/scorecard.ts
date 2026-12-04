@@ -4,7 +4,8 @@ import { drawLine, lineWidth } from './lettering';
 /**
  * The final scorecard, inked onto paper: column headings, then one row per hole with its number
  * and name, dot leaders, its score against par, and how many times it was retried. The
- * leaderboard uses the same rows, with a rank in place of the hole number.
+ * leaderboard uses the same rows, with a rank in place of the hole number (and on Fastest, the
+ * run's time in place of the score and retries).
  */
 
 export interface ScoreRow {
@@ -14,6 +15,8 @@ export interface ScoreRow {
   /** Best strokes minus par. */
   diff: number;
   retries: number;
+  /** On the Fastest board, the run's time, which takes the place of the score and retries. */
+  time?: string;
 }
 
 const INK = '#4a2414';
@@ -30,6 +33,9 @@ export function formatDiff(diff: number): string {
 /** Column centres, as fractions of the table's width. */
 const SCORE_AT = 0.79;
 const RETRIES_AT = 0.93;
+const TIME_AT = 0.87;
+/** Times are inked in a deep blue, apart from the score's green and the retries' red. */
+export const TIME_COLOR = '#1f4f8f';
 
 const canvas = (width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) =>
   new ex.Canvas({ width, height, cache: true, quality: 2, smoothing: true, draw });
@@ -40,12 +46,15 @@ function centred(ctx: CanvasRenderingContext2D, str: string, x: number, y: numbe
 
 export const HEADER_HEIGHT = 26;
 
-export function scorecardHeader(width: number, first = 'Hole'): ex.Canvas {
+export function scorecardHeader(width: number, first = 'Hole', timed = false): ex.Canvas {
   return canvas(width, HEADER_HEIGHT, (ctx) => {
     const cap = 10;
     drawLine(ctx, first, 4, 6, cap, { color: HEAD, weight: 1.6 });
-    centred(ctx, 'Score', width * SCORE_AT, 6, cap, HEAD, 1.6);
-    centred(ctx, 'Retries', width * RETRIES_AT, 6, cap, HEAD, 1.6);
+    if (timed) centred(ctx, 'Time', width * TIME_AT, 6, cap, HEAD, 1.6);
+    else {
+      centred(ctx, 'Score', width * SCORE_AT, 6, cap, HEAD, 1.6);
+      centred(ctx, 'Retries', width * RETRIES_AT, 6, cap, HEAD, 1.6);
+    }
     ctx.strokeStyle = 'rgba(74, 36, 20, 0.35)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -60,10 +69,10 @@ export function scorecardRow(row: ScoreRow, width: number, height: number, bande
   return canvas(width, height, (ctx) => {
     const cap = Math.round(height * 0.5);
     const y = (height - cap) / 2;
-    const scoreX = width * SCORE_AT;
+    const scoreX = width * (row.time ? TIME_AT : SCORE_AT);
     const numberW = lineWidth('12.', cap, 1.6);
     const nameX = numberW + 14;
-    const scoreLeft = scoreX - lineWidth('+00', cap, 1.8) / 2;
+    const scoreLeft = scoreX - lineWidth(row.time ? '00:00.0' : '+00', cap, 1.8) / 2;
     const nameRoom = scoreLeft - 26 - nameX;
 
     // Faint banding, so the eye can follow a row across the leaders
@@ -89,6 +98,10 @@ export function scorecardRow(row: ScoreRow, width: number, height: number, bande
       ctx.fill();
     }
 
+    if (row.time) {
+      centred(ctx, row.time, scoreX, y, cap, TIME_COLOR, 1.8);
+      return;
+    }
     centred(ctx, formatDiff(row.diff), scoreX, y, cap, SCORE_COLOR, 1.8);
     centred(ctx, `${row.retries}`, width * RETRIES_AT, y, cap, RETRY_COLOR, 1.8);
   });

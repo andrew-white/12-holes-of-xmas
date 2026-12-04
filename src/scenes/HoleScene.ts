@@ -7,7 +7,7 @@ import { BALL_RADIUS, BELT_SPEED, CUP_RADIUS, LIGHT_RADIUS, CourseWorld, hillHei
 import type { HoleDef } from '../holes/types';
 import type { Ball } from '../physics';
 import { HOLES } from '../holes';
-import { completedCount, loadProgress, recordAttempt, recordScore } from '../progress';
+import { addTime, completedCount, formatTime, loadProgress, recordAttempt, recordScore, timerShown, totalTime } from '../progress';
 import type { ScorecardActivation } from './ScorecardScene';
 import { addStarfield } from '../starfield';
 import { GlobeSnow } from '../art/globeSnow';
@@ -75,6 +75,9 @@ export class HoleScene extends ex.Scene {
 
   // HUD
   private strokesText!: Label;
+  /** The run's time, top left, if the player has asked to see it. */
+  private timerText!: Label;
+  private timerEl!: ex.ScreenElement;
   private hintEl: ex.ScreenElement | null = null;
   private overlay: ex.Entity[] = [];
   private uiRects: ex.BoundingBox[] = [];
@@ -102,6 +105,12 @@ export class HoleScene extends ex.Scene {
   override onActivate(): void {
     this.resetRound();
     this.showIntro();
+    this.timerEl.graphics.isVisible = timerShown() && totalTime() !== null;
+    this.updateTimer();
+  }
+
+  override onDeactivate(): void {
+    addTime(this.hole.id, 0, true); // save the time spent here
   }
 
   // ---- Construction ------------------------------------------------------
@@ -323,6 +332,9 @@ export class HoleScene extends ex.Scene {
     this.add(screenText(text(hole.name, titleSize, CREAM, { weight: 1.7 }), art.VIEW_W / 2, 29 - titleSize * 0.62));
     this.strokesText = text('', 18, GOLD, { weight: 1.5 });
     this.add(screenText(this.strokesText, art.VIEW_W / 2, 64));
+    this.timerText = text('', 22, GOLD, { align: 'left', weight: 1.7 });
+    this.timerEl = screenText(this.timerText, 28, 22);
+    this.add(this.timerEl);
 
     const retryX = art.VIEW_W - 142;
     const mapX = art.VIEW_W - 76;
@@ -465,6 +477,12 @@ export class HoleScene extends ex.Scene {
     this.strokesText.text = `Hole ${this.hole.id}   ·   Par ${this.hole.par}   ·   Strokes ${this.strokes}`;
   }
 
+  private updateTimer() {
+    if (!this.timerEl.graphics.isVisible) return;
+    const str = formatTime(totalTime() ?? 0);
+    if (str !== this.timerText.text) this.timerText.text = str;
+  }
+
   private goToMap(completed?: number) {
     void this.engine.goToScene<MapActivation>('map', {
       sceneActivationData: { completed },
@@ -509,6 +527,12 @@ export class HoleScene extends ex.Scene {
 
   override onPreUpdate(_engine: ex.Engine, elapsedMs: number): void {
     const dt = Math.min(elapsedMs / 1000, 1 / 30);
+    // The clock runs until the ball drops. (A frame that took ages, like the first after the tab
+    // was hidden, counts for a tenth of a second at most.)
+    if (this.state !== 'sunk') {
+      addTime(this.hole.id, Math.min(elapsedMs, 100));
+      this.updateTimer();
+    }
     const world = this.course;
     world.advance(dt);
     this.snow?.update(dt, world.time);
@@ -814,6 +838,7 @@ export class HoleScene extends ex.Scene {
     this.burst(this.lifted(this.course.cup), ['#ffd96b', '#ffffff', '#ff6b7f', '#6bffb0'], 36, 80, 340);
     const prevBest = loadProgress().best[this.hole.id];
     recordScore(this.hole.id, this.strokes);
+    addTime(this.hole.id, 0, true);
     const newBest = prevBest !== undefined && this.strokes < prevBest;
     this.ballActor.actions.delay(500).callMethod(() => this.showResult(newBest));
   }

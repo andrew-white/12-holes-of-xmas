@@ -1,13 +1,13 @@
 import * as ex from 'excalibur';
-import { type BoardEntry, type BoardId, type Boards, type HoleResult, NAME_MAX, cleanName } from '../../shared/leaderboard';
+import { BOARD_IDS, type BoardEntry, type BoardId, type Boards, type HoleResult, NAME_MAX, cleanName } from '../../shared/leaderboard';
 import * as art from '../art/draw';
 import { lineWidth } from '../art/lettering';
-import { HEADER_HEIGHT, RETRY_COLOR, SCORE_COLOR, type ScoreRow, boardTab, formatDiff, nameBlank, scorecardHeader, scorecardRow } from '../art/scorecard';
+import { HEADER_HEIGHT, RETRY_COLOR, SCORE_COLOR, type ScoreRow, TIME_COLOR, boardTab, formatDiff, nameBlank, scorecardHeader, scorecardRow } from '../art/scorecard';
 import { beatPulse, music } from '../audio/music';
 import { sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
 import { fetchBoards, isPosted, leaderboardEnabled, postScore, savedName } from '../leaderboard';
-import { loadProgress, retryCount } from '../progress';
+import { formatTime, holeTime, loadProgress, retryCount, totalTime } from '../progress';
 import { addStarfield } from '../starfield';
 import { BERRY, INK, type Label, PINE, fitSize, makeButton, makeIcon, screenText, text } from '../ui';
 import { type MapActivation, fade } from './HoleScene';
@@ -28,10 +28,10 @@ const ACTIONS = { y: 600, h: 46, name: 250, post: 170, back: 180, gap: 10 };
 const NAME_SIZE = 20;
 const NAME_WEIGHT = 1.7;
 const NAME_INSET = 8;
-/** The leaderboard: the toggle between its two boards, then the table. */
+/** The leaderboard: the toggle between its boards, then the table. */
 const TABS_Y = 82;
 const BOARD = { y: 158, row: 32 };
-const TAB_NAMES: Record<BoardId, string> = { clean: 'Clean runs', all: 'All runs' };
+const TAB_NAMES: Record<BoardId, string> = { clean: 'Clean runs', all: 'All runs', fast: 'Fastest' };
 
 const ROW_GAP = 0.08; // seconds between rows inking in
 const ROWS_FROM = 0.35;
@@ -54,8 +54,8 @@ function ordinal(n: number): string {
 }
 
 /**
- * The scorecard after the last hole: the total against par and the number of retries, big at the
- * top, then every hole's score and retries. Retries are counted because two equal scores aren't
+ * The scorecard after the last hole: the total against par, the time and the number of retries,
+ * big at the top, then every hole's score and retries. Retries are counted because two equal scores aren't
  * equal if one took a lot of do-overs.
  *
  * Sign your name at the bottom to post the card to the leaderboard, which then takes over the paper.
@@ -167,11 +167,14 @@ export class ScorecardScene extends ex.Scene {
     this.request++;
   }
 
-  /** Every hole's best strokes and retries, or null if any hole hasn't been finished. */
+  /** Every hole's best strokes, retries and time, or null if any hole hasn't been finished. */
   private results(): HoleResult[] | null {
     const best = loadProgress().best;
     if (this.holes.some((h) => best[h.id] === undefined)) return null;
-    return this.holes.map((h) => ({ strokes: best[h.id], retries: retryCount(h.id) }));
+    return this.holes.map((h) => {
+      const time = holeTime(h.id);
+      return time === null ? { strokes: best[h.id], retries: retryCount(h.id) } : { strokes: best[h.id], retries: retryCount(h.id), time };
+    });
   }
 
   private get par(): number {
@@ -222,8 +225,14 @@ export class ScorecardScene extends ex.Scene {
     this.reveal(screenText(text('Retries', 14, PINE, ink), CX + STAT_X, STATS_Y, 20), statsAt, 'fade');
     const scoreText = text(formatDiff(diff), 66, SCORE_COLOR, { ...ink, weight: 2.6 });
     this.scoreFigure = this.reveal(this.figure(scoreText, CX - STAT_X), statsAt, 'stat');
+    // Between them, the time the run took on the holes (runs from before timing began have none)
+    const time = totalTime();
+    if (time !== null) {
+      this.reveal(screenText(text('Time', 14, PINE, ink), CX, STATS_Y, 20), statsAt, 'fade');
+      this.reveal(this.figure(text(formatTime(time), 32, TIME_COLOR, { ...ink, weight: 2.2 }), CX), statsAt + 0.25, 'stat');
+    }
     const retryText = text(`${retries}`, 66, RETRY_COLOR, { ...ink, weight: 2.6 });
-    this.reveal(this.figure(retryText, CX + STAT_X), statsAt + 0.25, 'stat');
+    this.reveal(this.figure(retryText, CX + STAT_X), statsAt + (time === null ? 0.25 : 0.5), 'stat');
     const parLine = `${strokes} strokes  ·  Par ${this.par}`;
     this.reveal(screenText(text(diff === 0 ? `${parLine}  ·  Even` : parLine, 15, INK, ink), CX - STAT_X, STATS_Y + 94, 20), statsAt + 0.4, 'fade');
     // With a leaderboard, say how to get on its clean board
@@ -436,8 +445,9 @@ export class ScorecardScene extends ex.Scene {
       this.buildTabs();
       const { top, you, players } = state.boards[this.tab];
       if (you) status = `You're ${ordinal(you.rank)} of ${players}`;
-      else if (players === 0) status = this.tab === 'clean' ? 'No clean runs yet' : 'No scores yet';
-      else status = this.tab === 'clean' ? `${players} clean ${players === 1 ? 'run' : 'runs'}` : `${players} on the board`;
+      else if (players === 0) status = { clean: 'No clean runs yet', all: 'No scores yet', fast: 'No timed runs yet' }[this.tab];
+      else if (this.tab === 'all') status = `${players} on the board`;
+      else status = `${players} ${this.tab === 'clean' ? 'clean' : 'timed'} ${players === 1 ? 'run' : 'runs'}`;
       this.buildTable(top, you);
     }
     this.reveal(screenText(text(status, 18, state.status === 'error' ? BERRY : PINE, { ...ink, weight: 1.7 }), CX, state.status === 'ready' ? 124 : 86, 20), 0, 'fade');
@@ -450,33 +460,39 @@ export class ScorecardScene extends ex.Scene {
     this.reveal(makeButton('Back to the tree', CX - 5, y, 220, ACTIONS.h, true, () => this.back(), 30), 0.3, 'fade');
   }
 
-  /** "Clean runs · All runs": the one showing is inked in red and underlined. */
+  /** "Clean runs · All runs · Fastest": the one showing is inked in red and underlined. */
   private buildTabs() {
-    const ids: BoardId[] = ['clean', 'all'];
-    const widths = ids.map((id) => boardTab(TAB_NAMES[id], id === this.tab, false).width);
+    const widths = BOARD_IDS.map((id) => boardTab(TAB_NAMES[id], id === this.tab, false).width);
     const gap = 30;
-    const left = CX - (widths[0] + widths[1] + gap) / 2;
-    ids.forEach((id, i) => {
-      const x = i === 0 ? left : left + widths[0] + gap;
+    let x = CX - (widths.reduce((s, w) => s + w, 0) + gap * (widths.length - 1)) / 2;
+    BOARD_IDS.forEach((id, i) => {
+      if (i > 0) this.reveal(screenText(text('·', 18, FAINT_INK, { outline: false }), x - gap / 2, TABS_Y + 4, 20), 0, 'fade');
       const el = makeIcon((hover) => boardTab(TAB_NAMES[id], id === this.tab, hover), x, TABS_Y, () => this.switchTab(id), 30);
       this.reveal(el, 0, 'fade');
+      x += widths[i] + gap;
     });
-    this.reveal(screenText(text('·', 18, FAINT_INK, { outline: false }), left + widths[0] + gap / 2, TABS_Y + 4, 20), 0, 'fade');
   }
 
   private buildTable(top: BoardEntry[], you: BoardEntry | null) {
     if (top.length === 0) {
-      const hint = this.tab === 'clean' ? 'Play all twelve holes with no retries to get on this board.' : 'Post your scorecard to be the first.';
+      const untimed = this.tab === 'fast' && this.results()?.[0]?.time === undefined;
+      const hint =
+        this.tab === 'clean'
+          ? 'Play all twelve holes with no retries to get on this board.'
+          : untimed
+            ? 'Start over for a timed run to get on this board.'
+            : 'Post your scorecard to be the first.';
       this.reveal(screenText(text(hint, 15, INK, { outline: false }), CX, BOARD.y + 60, 20), 0.1, 'fade');
       return;
     }
     const header = new ex.ScreenElement({ x: LEFT, y: BOARD.y, z: 20 });
-    header.graphics.use(scorecardHeader(TABLE.w, 'Rank'));
+    header.graphics.use(scorecardHeader(TABLE.w, 'Rank', this.tab === 'fast'));
     this.reveal(header, 0.1, 'fade');
     const rowAt = (i: number) => BOARD.y + HEADER_HEIGHT + i * BOARD.row;
     const addRow = (i: number, e: BoardEntry) => {
       const el = new ex.ScreenElement({ x: LEFT, y: rowAt(i), z: 20 });
       const row: ScoreRow = { id: e.rank, name: e.name, diff: e.strokes - this.par, retries: e.retries };
+      if (this.tab === 'fast' && e.time !== null) row.time = formatTime(e.time);
       el.graphics.use(scorecardRow(row, TABLE.w, BOARD.row, i % 2 === 1, e.you));
       this.reveal(el, 0.2 + i * ROW_GAP, 'row');
     };

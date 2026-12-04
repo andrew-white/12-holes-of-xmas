@@ -10,10 +10,14 @@ export const TOP_COUNT = 10;
 /** Sanity limits on a single hole. There's no stroke cap in the game, but nobody takes 40. */
 export const MAX_STROKES = 40;
 export const MAX_RETRIES = 999;
+/** Milliseconds on one hole: a few hours is surely someone who walked away. */
+export const MAX_TIME = 6 * 60 * 60 * 1000;
 
 export interface HoleResult {
   strokes: number;
   retries: number;
+  /** Milliseconds spent on the hole over every attempt. Missing if the run wasn't timed. */
+  time?: number;
 }
 
 export interface Submission {
@@ -29,6 +33,8 @@ export interface BoardEntry {
   name: string;
   strokes: number;
   retries: number;
+  /** The run's time in milliseconds (on the Fastest board; null on the others). */
+  time: number | null;
   /** This is the asking player's own entry. */
   you: boolean;
 }
@@ -42,11 +48,13 @@ export interface Board {
 }
 
 /**
- * There are two boards. Clean runs only takes scorecards with no retries at all (every hole
+ * There are three boards. Clean runs only takes scorecards with no retries at all (every hole
  * played exactly once), ranked by strokes. All runs takes every scorecard, ranked by strokes and
- * then retries. Each device keeps its best entry on each board.
+ * then retries. Fastest takes every timed scorecard, ranked by time. Each device keeps its best
+ * entry on each board.
  */
-export type BoardId = 'clean' | 'all';
+export const BOARD_IDS = ['clean', 'all', 'fast'] as const;
+export type BoardId = (typeof BOARD_IDS)[number];
 export type Boards = Record<BoardId, Board>;
 
 /** Everything the game's lettering can't draw (it's all capitals). */
@@ -78,10 +86,13 @@ export function checkSubmission(body: unknown): Submission | string {
   if (!clean) return 'a name is needed';
   if (!Array.isArray(holes) || holes.length !== HOLE_COUNT) return `expected ${HOLE_COUNT} holes`;
   const results: HoleResult[] = [];
+  // A run is timed on every hole or none.
+  const timed = (holes as unknown[]).some((h) => (h as Record<string, unknown> | null)?.time !== undefined);
   for (const h of holes as unknown[]) {
-    const { strokes, retries } = (h ?? {}) as Record<string, unknown>;
+    const { strokes, retries, time } = (h ?? {}) as Record<string, unknown>;
     if (!whole(strokes, 1, MAX_STROKES) || !whole(retries, 0, MAX_RETRIES)) return 'bad hole result';
-    results.push({ strokes, retries });
+    if (timed && !whole(time, 0, MAX_TIME)) return 'bad hole result';
+    results.push(timed ? { strokes, retries, time: time as number } : { strokes, retries });
   }
   return { player: player.toLowerCase(), name: clean, holes: results };
 }

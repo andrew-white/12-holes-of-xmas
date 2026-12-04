@@ -63,10 +63,16 @@ fullscreen button. The build uses relative paths, so it also works on any static
 
 ## Leaderboard
 
-After the last hole, players can sign the scorecard and post it to a shared leaderboard. There are two
+After the last hole, players can sign the scorecard and post it to a shared leaderboard. There are three
 boards: **Clean runs** only takes scorecards with no retries (every hole played once), ranked by strokes;
-**All runs** takes every scorecard, ranked by strokes and then retries. Each device keeps its best entry
-on each board, so starting over to chase a clean run never costs a better card.
+**All runs** takes every scorecard, ranked by strokes and then retries; **Fastest** ranks by time. Each
+device keeps its best entry on each board, so starting over to chase a clean run never costs a better
+card. A name appears once on each board, with its best entry from any device, so playing on a second
+browser doesn't list you twice.
+
+The time is time on the holes: the clock runs from arriving on a hole until the ball drops, over every
+attempt, and stops on the map (and while the tab is hidden). It always runs; the map's **Show timer** button
+just shows it while you play. Runs saved before timing was added have no time until you start over.
 
 The board is a small API (`api/scores.ts`) on Vercel with a Neon Postgres database. The table is created
 on first use. In development, `npm run dev` serves the same API itself from a local Postgres (PGlite, kept in
@@ -77,13 +83,13 @@ To set it up:
 1. On Vercel, import this GitHub repo as a new project (it detects Vite) and deploy.
 2. In the project's **Storage** tab, create a **Neon** database and connect it to the project. That sets
    `DATABASE_URL`. Redeploy, then check that `https://<your-domain>/api/scores` returns
-   both boards, empty:
-   `{"clean":{"top":[],"you":null,"players":0},"all":{"top":[],"you":null,"players":0}}`.
+   every board, empty: `{"clean":{"top":[],...},"all":{...},"fast":{...}}`.
 3. Create `.env.production` containing `VITE_SCORES_URL=https://<your-domain>/api/scores`, then run
    `npm run package` and upload the zip to itch.io as usual.
 
 Builds without `VITE_SCORES_URL` have no leaderboard, and the scorecard works on its own. To remove an
-entry, use Neon's SQL editor, e.g. `delete from scores where name = 'SOME NAME';`.
+entry, use Neon's SQL editor, e.g. `delete from scores where name = 'SOME NAME';`
+(that removes it from every board).
 
 ## Project layout
 

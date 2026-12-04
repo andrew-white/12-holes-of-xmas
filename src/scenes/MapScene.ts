@@ -4,7 +4,7 @@ import { type MapMoon, mapMoon, moonGraphic } from '../art/mapOrnaments';
 import { beatPulse, music } from '../audio/music';
 import { isMuted, sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
-import { clearProgress, completedCount, isUnlocked, loadProgress, setDevUnlockAll } from '../progress';
+import { clearProgress, formatTime, hasProgress, isUnlocked, loadProgress, setDevUnlockAll, setTimerShown, timerShown, totalTime } from '../progress';
 import { addStarfield } from '../starfield';
 import { BERRY, CREAM, FROST, GOLD, INK, type Label, fitSize, makeButton, screenText, text } from '../ui';
 import { type MapActivation, fade } from './HoleScene';
@@ -142,10 +142,14 @@ export class MapScene extends ex.Scene {
     const strokes = done.reduce((s, h) => s + best[h.id], 0);
     const par = done.reduce((s, h) => s + h.par, 0);
     const diff = strokes - par;
+    const time = totalTime();
+    const clock = timerShown() && time !== null && time > 0 ? `  ·  ${formatTime(time)}` : '';
     this.totalText.text =
       done.length === 0
-        ? 'Click a glowing ornament to tee off'
-        : `${done.length}/${this.holes.length} holes  ·  ${strokes} stroke${strokes === 1 ? '' : 's'} (${diff === 0 ? 'even' : diff > 0 ? `+${diff}` : diff})`;
+        ? clock
+          ? `0/${this.holes.length} holes${clock}`
+          : 'Click a glowing ornament to tee off'
+        : `${done.length}/${this.holes.length} holes  ·  ${strokes} stroke${strokes === 1 ? '' : 's'} (${diff === 0 ? 'even' : diff > 0 ? `+${diff}` : diff})${clock}`;
     this.muteText.text = `M: sound ${isMuted() ? 'off' : 'on'}   ·   Enter: play next hole`;
   }
 
@@ -172,7 +176,6 @@ export class MapScene extends ex.Scene {
       this.dynamic.push(e);
     };
 
-    const done = completedCount();
     const allDone = this.holes.every((h) => best[h.id] !== undefined);
 
     // Constellation lines + garland. Count completed holes in play order for the lit garland.
@@ -265,12 +268,15 @@ export class MapScene extends ex.Scene {
         sfx.unlock();
         const msg = screenText(text('The tree is lit! Merry Christmas!', 34, CREAM, { weight: 2, stripe: '#e8707a' }), 640, 590, 60);
         add(msg);
-      } else if (done > 0) {
+      } else {
         sfx.unlock();
       }
     }
 
-    if (done > 0) add(makeButton('Start over', 1095, 660, 160, 40, false, () => this.openReset(), 60));
+    // The clock always runs; this only shows it, on every hole and in the total above.
+    const shown = timerShown();
+    add(makeButton(shown ? 'Hide timer' : 'Show timer', 1095, 660, 160, 40, false, () => this.toggleTimer(), 60));
+    if (hasProgress()) add(makeButton('Start over', 925, 660, 160, 40, false, () => this.openReset(), 60));
     if (allDone) add(makeButton('Scorecard', 25, 660, 160, 40, true, () => this.openScorecard(), 60));
 
     this.refreshTexts();
@@ -296,6 +302,13 @@ export class MapScene extends ex.Scene {
     }
   }
 
+  private toggleTimer() {
+    if (this.confirm.length) return;
+    sfx.click();
+    setTimerShown(!timerShown());
+    this.rebuild();
+  }
+
   // ---- Start over --------------------------------------------------------
 
   private openReset() {
@@ -311,7 +324,7 @@ export class MapScene extends ex.Scene {
       dim,
       box,
       screenText(text('Start over?', 40, BERRY, { outline: false, weight: 2 }), cx, cy - 92, 302),
-      screenText(text('This clears every score\nand locks the planets again.', 18, INK, { outline: false }), cx, cy - 32, 302),
+      screenText(text('This clears every score, retry and\ntime, and locks the planets again.', 18, INK, { outline: false }), cx, cy - 32, 302),
       makeButton('Cancel', cx - 195, cy + 46, 185, 50, false, () => this.closeReset(), 303),
       makeButton('Clear progress', cx + 10, cy + 46, 185, 50, true, () => {
         clearProgress();
