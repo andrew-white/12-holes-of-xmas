@@ -579,11 +579,11 @@ export const music = {
 
   /**
    * How many beats into the playing loop we are, as heard (allowing for the output latency), or
-   * null if nothing's playing. The fraction is how far through the current beat.
+   * null if nothing's playing (or the browser is still holding audio back). The fraction is how far through the current beat.
    */
   beat(): number | null {
     const a = getAudio();
-    if (!a || !current || current.stopped) return null;
+    if (!a || a.ctx.state !== 'running' || !current || current.stopped) return null;
     return current.beatAt(a.ctx.currentTime - (a.ctx.outputLatency || 0));
   },
 

@@ -2618,10 +2618,18 @@ export function planetOrnament(theme: PlanetTheme, r: number, state: OrnamentSta
       drawRing(true);
 
       if (state === 'locked') {
-        ctx.fillStyle = 'rgba(5, 6, 15, 0.58)';
-        ctx.beginPath();
-        ctx.arc(cx, cy, r + 1, 0, TAU);
-        ctx.fill();
+        // Drained of colour and sunk into shadow, so only the planets you can play stand out
+        const bitmap = ctx.canvas;
+        const snap = document.createElement('canvas');
+        snap.width = bitmap.width;
+        snap.height = bitmap.height;
+        snap.getContext('2d')!.drawImage(bitmap, 0, 0);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, bitmap.width, bitmap.height);
+        ctx.filter = 'grayscale(0.9) brightness(0.5)';
+        ctx.drawImage(snap, 0, 0);
+        ctx.restore();
       }
     },
   });

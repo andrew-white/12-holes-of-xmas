@@ -3,8 +3,9 @@ import { VIEW_H, VIEW_W } from './art/draw';
 import { HOLES } from './holes';
 import { HoleScene } from './scenes/HoleScene';
 import { MapScene } from './scenes/MapScene';
+import { TitleScene } from './scenes/TitleScene';
 
-const scenes: Record<string, ex.Scene> = { map: new MapScene(HOLES) };
+const scenes: Record<string, ex.Scene> = { title: new TitleScene(), map: new MapScene(HOLES) };
 HOLES.forEach((hole, i) => {
   const next = HOLES[i + 1];
   scenes[`hole${hole.id}`] = new HoleScene(hole, next ? `hole${next.id}` : null);
@@ -22,7 +23,7 @@ const game = new ex.Engine({
   scenes,
 });
 
-game.start('map');
+game.start('title');
 
 // Dev-only handle for poking at the game from the browser console.
 if (import.meta.env.DEV) (window as unknown as { game: ex.Engine }).game = game;

@@ -1,7 +1,6 @@
 import * as ex from 'excalibur';
 import * as art from '../art/draw';
 import { type MapMoon, mapMoon, moonGraphic } from '../art/mapOrnaments';
-import { getAudio, onAudioReady } from '../audio/context';
 import { beatPulse, music } from '../audio/music';
 import { isMuted, sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
@@ -13,6 +12,8 @@ import { type MapActivation, fade } from './HoleScene';
 const ORNAMENT_R = 30;
 const TAU = Math.PI * 2;
 const STAR_POS = ex.vec(640, 66);
+/** Planets you can't play yet fade back into the starfield. */
+const LOCKED_OPACITY = 0.5;
 
 /**
  * The tree, traced clockwise from the star: three tiers, each tip followed by the notch where the
@@ -111,7 +112,6 @@ export class MapScene extends ex.Scene {
       }
     });
     this.input.pointers.primary.on('down', () => unlock());
-    onAudioReady(() => this.refreshTexts()); // browsers stay silent until the first click
   }
 
   override onActivate(ctx: ex.SceneActivationContext<MapActivation>): void {
@@ -141,8 +141,7 @@ export class MapScene extends ex.Scene {
       done.length === 0
         ? 'Click a glowing ornament to tee off'
         : `${done.length}/${this.holes.length} holes  ·  ${strokes} stroke${strokes === 1 ? '' : 's'} (${diff === 0 ? 'even' : diff > 0 ? `+${diff}` : diff})`;
-    const sound = getAudio() || isMuted() ? '' : 'Click anywhere for music   ·   ';
-    this.muteText.text = `${sound}M: sound ${isMuted() ? 'off' : 'on'}   ·   Enter: play next hole`;
+    this.muteText.text = `M: sound ${isMuted() ? 'off' : 'on'}   ·   Enter: play next hole`;
   }
 
   private showInfo(hole: HoleDef | null) {
@@ -195,6 +194,7 @@ export class MapScene extends ex.Scene {
       const a = new ex.Actor({ pos, radius: ORNAMENT_R + 8, z: 3, anchor: ex.vec(0.5, cy / g.height) });
       if (isStar && allDone) a.angularVelocity = 0.25;
       a.graphics.use(g);
+      if (state === 'locked') a.graphics.opacity = LOCKED_OPACITY;
       a.on('pointerenter', () => {
         this.showInfo(hole);
         if (unlocked) {
@@ -215,13 +215,14 @@ export class MapScene extends ex.Scene {
       const lt = text(label, 15, best[hole.id] !== undefined ? GOLD : FROST);
       const labelActor = new ex.Actor({ pos: pos.add(ex.vec(0, isStar ? 50 : ORNAMENT_R + 8)), z: 3 });
       labelActor.graphics.use(lt);
+      if (state === 'locked') labelActor.graphics.opacity = LOCKED_OPACITY;
       add(labelActor);
 
       const moon = mapMoon(hole.id);
       if (moon) {
         const m = new ex.Actor({ pos, z: 4 });
         m.graphics.use(moonGraphic(moon));
-        if (state === 'locked') m.graphics.opacity = 0.45;
+        if (state === 'locked') m.graphics.opacity = LOCKED_OPACITY * 0.6;
         add(m);
         this.moons.push({ actor: m, center: pos, moon });
       }
