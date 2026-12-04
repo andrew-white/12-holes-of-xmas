@@ -1,12 +1,12 @@
 import * as ex from 'excalibur';
-import { BOARD_IDS, type BoardEntry, type BoardId, type Boards, type HoleResult, NAME_MAX, cleanName } from '../../shared/leaderboard';
+import { BOARD_IDS, type BoardEntry, type BoardId, type Boards, type HoleResult, NAME_MAX, type NameOwner, cleanName } from '../../shared/leaderboard';
 import * as art from '../art/draw';
 import { lineWidth } from '../art/lettering';
 import { HEADER_HEIGHT, RETRY_COLOR, SCORE_COLOR, type ScoreRow, TIME_COLOR, boardTab, formatDiff, nameBlank, scorecardHeader, scorecardRow } from '../art/scorecard';
 import { beatPulse, music } from '../audio/music';
 import { sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
-import { fetchBoards, isPosted, leaderboardEnabled, postScore, savedName } from '../leaderboard';
+import { checkName, fetchBoards, isPosted, leaderboardEnabled, postScore, savedName } from '../leaderboard';
 import { formatTime, holeTime, loadProgress, retryCount, totalTime } from '../progress';
 import { addStarfield } from '../starfield';
 import { BERRY, INK, type Label, PINE, fitSize, makeButton, makeIcon, screenText, text } from '../ui';
@@ -77,7 +77,7 @@ export class ScorecardScene extends ex.Scene {
   /** Bumped by every request, so a reply that arrives after you've moved on is ignored. */
   private request = 0;
   /** Set by replies from the server; handled on the next update. */
-  private pending: 'build' | 'actions' | null = null;
+  private pending: 'build' | 'actions' | 'post' | null = null;
 
   // Signing your name
   private readonly nameBox = document.createElement('input');
@@ -95,6 +95,15 @@ export class ScorecardScene extends ex.Scene {
   private actionText = '';
   private failNote: ex.ScreenElement | null = null;
 
+  // Whether the name's already on the board from another browser, checked as you type
+  private owner: { name: string; owner: NameOwner } | null = null;
+  private checkAt: number | null = null;
+  private checkRequest = 0;
+  /** Post was pressed before the check came back. */
+  private checking = false;
+  /** "Already on the board": confirming an update to someone else's (or your other browser's) name. */
+  private confirm: ex.Entity[] = [];
+
   constructor(holes: HoleDef[]) {
     super();
     this.holes = holes;
@@ -109,6 +118,7 @@ export class ScorecardScene extends ex.Scene {
 
     this.input.pointers.primary.on('down', (e) => {
       unlock();
+      if (this.confirm.length) return;
       // Excalibur keeps clicks on the canvas from moving focus, so a click picks the pen up if
       // it's on the name blank and puts it down anywhere else.
       if (this.overBlank(e.screenPos)) this.focusName();
@@ -118,6 +128,11 @@ export class ScorecardScene extends ex.Scene {
     this.input.keyboard.on('press', (e) => {
       unlock();
       if (e.key === ex.Keys.M) return void toggleMute();
+      if (this.confirm.length) {
+        if (e.key === ex.Keys.Enter) this.primaryAction(true);
+        if (e.key === ex.Keys.Escape) this.changeName();
+        return;
+      }
       if (this.clock < this.doneAt()) return this.revealAll();
       if (e.key === ex.Keys.Enter || e.key === ex.Keys.Space || e.key === ex.Keys.Escape) this.back();
     });
@@ -157,8 +172,11 @@ export class ScorecardScene extends ex.Scene {
     this.cardSeen = false;
     this.posting = false;
     this.postFailed = false;
+    this.checking = false;
     this.name = savedName();
     this.nameBox.value = this.name;
+    this.owner = null;
+    this.checkAt = this.name ? 0 : null;
     this.build();
   }
 
@@ -182,6 +200,7 @@ export class ScorecardScene extends ex.Scene {
   }
 
   private build() {
+    this.closeConfirm();
     for (const e of this.dynamic) e.kill();
     this.dynamic = [];
     this.reveals = [];
@@ -331,13 +350,41 @@ export class ScorecardScene extends ex.Scene {
     if (clean !== this.nameBox.value) this.nameBox.value = clean;
     this.name = clean;
     this.postFailed = false;
+    this.checkAt = this.clock + 0.4; // once they pause typing
     this.refreshName();
   }
 
+  /** What's known about the name as it stands, or undefined if it hasn't been checked yet. */
+  private nameOwner(): NameOwner | undefined {
+    return this.owner?.name === cleanName(this.name) ? this.owner.owner : undefined;
+  }
+
+  /** Ask the board about the name. With `thenPost`, carry on posting once it answers. */
+  private checkOwner(thenPost = false) {
+    this.checkAt = null;
+    const name = cleanName(this.name);
+    if (!name || !this.results()) return;
+    const id = ++this.checkRequest;
+    checkName(name).then(
+      (owner) => {
+        if (id !== this.checkRequest) return;
+        this.owner = { name, owner };
+        this.pending = thenPost ? 'post' : 'actions';
+      },
+      () => {
+        if (id !== this.checkRequest || !thenPost) return;
+        this.checking = false;
+        this.postFailed = true;
+        this.pending = 'actions';
+      },
+    );
+  }
+
   private actionLabel(): string {
-    if (this.posting) return 'Posting';
+    if (this.posting || this.checking) return 'Posting';
     const results = this.results();
-    return results && isPosted(this.name, results) ? 'Leaderboard' : 'Post score';
+    if (results && isPosted(this.name, results)) return 'Leaderboard';
+    return this.nameOwner() === 'other' ? 'Update score' : 'Post score';
   }
 
   /** The post button says what it'll do, and a note appears under it if posting failed. */
@@ -359,15 +406,34 @@ export class ScorecardScene extends ex.Scene {
     }
   }
 
-  /** Post the card, or if it's already up, go and look at the board. */
-  private primaryAction() {
+  /**
+   * Post the card, or if it's already up, go and look at the board. If the name's on the board
+   * from another browser, it asks first (`confirmed` is the answer).
+   */
+  private primaryAction(confirmed = false) {
     const results = this.results();
     if (this.view !== 'card' || this.posting || !results) return;
+    if (this.confirm.length && !confirmed) return;
+    this.closeConfirm();
     if (isPosted(this.name, results)) return this.showBoard();
     if (!cleanName(this.name)) {
       this.focusName();
       return;
     }
+    const owner = this.nameOwner();
+    if (owner === undefined) {
+      if (this.checking) return;
+      this.checking = true;
+      this.nameBox.blur();
+      this.refreshActions();
+      this.checkOwner(true);
+      return;
+    }
+    if (this.checking) {
+      this.checking = false;
+      this.refreshActions();
+    }
+    if (owner === 'other' && !confirmed) return this.openConfirm();
     this.posting = true;
     this.postFailed = false;
     this.nameBox.blur();
@@ -379,6 +445,7 @@ export class ScorecardScene extends ex.Scene {
         this.posting = false;
         this.name = cleanName(this.name);
         this.nameBox.value = this.name;
+        this.owner = { name: this.name, owner: 'you' };
         this.showBoards(boards);
         sfx.unlock();
       },
@@ -389,6 +456,42 @@ export class ScorecardScene extends ex.Scene {
         this.pending = 'actions';
       },
     );
+  }
+
+  /** The name's on the board from another browser: update that entry, or pick another name? */
+  private openConfirm() {
+    this.nameBox.blur();
+    const cy = art.VIEW_H / 2;
+    const w = 680;
+    const h = 290;
+    const name = cleanName(this.name);
+    const ink = { outline: false };
+    const dim = new ex.ScreenElement({ x: 0, y: 0, z: 300 });
+    dim.graphics.use(new ex.Rectangle({ width: art.VIEW_W, height: art.VIEW_H, color: ex.Color.fromRGB(5, 6, 15, 0.6) }));
+    dim.graphics.anchor = ex.vec(0, 0);
+    const box = new ex.ScreenElement({ x: CX - w / 2, y: cy - h / 2, z: 301 });
+    box.graphics.use(art.scroll(w, h));
+    const body = `${name} is already on the board from another browser.\nIf that's you, the board keeps your better card.\nIf it isn't, add an initial to tell you apart.`;
+    this.confirm = [
+      dim,
+      box,
+      screenText(text('Already on the board', 30, BERRY, { ...ink, weight: 2 }), CX, cy - 100, 302),
+      screenText(text(body, fitSize(`${name} is already on the board from another browser.`, 18, w - 110), INK, ink), CX, cy - 46, 302),
+      makeButton('Change name', CX - 205, cy + 58, 195, 50, false, () => this.changeName(), 303),
+      makeButton('Update score', CX + 10, cy + 58, 195, 50, true, () => this.primaryAction(true), 303),
+    ];
+    for (const e of this.confirm) this.add(e);
+  }
+
+  private closeConfirm() {
+    for (const e of this.confirm) e.kill();
+    this.confirm = [];
+  }
+
+  /** Back to the blank, pen at the end, to add an initial. */
+  private changeName() {
+    this.closeConfirm();
+    this.focusName();
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -516,7 +619,7 @@ export class ScorecardScene extends ex.Scene {
   }
 
   private back() {
-    if (this.leaving || this.clock < this.doneAt()) return;
+    if (this.leaving || this.confirm.length || this.clock < this.doneAt()) return;
     this.leaving = true;
     this.nameBox.blur();
     sfx.click();
@@ -529,6 +632,12 @@ export class ScorecardScene extends ex.Scene {
     this.pending = null;
     if (pending === 'build') this.build();
     if (pending === 'actions') this.refreshActions();
+    if (pending === 'post') {
+      // The check's back: post, or ask first (or check again if the name changed meanwhile)
+      if (this.nameOwner() === undefined) this.checking = false;
+      this.primaryAction();
+    }
+    if (this.checkAt !== null && this.clock >= this.checkAt && this.view === 'card') this.checkOwner();
 
     const before = this.clock;
     this.clock += elapsed / 1000;

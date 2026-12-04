@@ -1,7 +1,7 @@
-import { BOARD_IDS, type BoardEntry, type BoardId, type Boards, TOP_COUNT, checkSubmission, isPlayerId } from '../shared/leaderboard.js';
+import { BOARD_IDS, type BoardEntry, type BoardId, type Boards, type NameOwner, TOP_COUNT, checkSubmission, cleanName, isPlayerId } from '../shared/leaderboard.js';
 
 /**
- * The score API: GET the boards, or POST your scorecard and get the boards back. The database
+ * The score API: GET the boards (or check a name), or POST your scorecard and get the boards back. The database
  * is passed in, so the same code runs on Vercel (Neon) and in the Vite dev server (PGlite).
  *
  * (Files in api/ starting with an underscore aren't deployed as endpoints of their own.)
@@ -87,6 +87,11 @@ const BOARDS = `
   where place <= $2 or you
   order by board, place`;
 
+/** Whether a name is on the board, and whether the asking device has posted under it. */
+const NAME_OWNER = `
+  select count(*)::int as entries, coalesce(bool_or(player = $1::uuid), false) as mine
+  from scores where name = $2`;
+
 const HEADERS = {
   'content-type': 'application/json',
   'cache-control': 'no-store',
@@ -142,9 +147,25 @@ export function scoreHandlers(query: Query) {
   }
 
   return {
+    /** The boards, or with ?check=NAME, who that name belongs to: { name, owner }. */
     GET(request: Request): Promise<Response> {
-      const player = new URL(request.url).searchParams.get('player');
-      return guarded(async () => json(await boards(isPlayerId(player) ? player.toLowerCase() : null)));
+      const params = new URL(request.url).searchParams;
+      const raw = params.get('player');
+      const player = isPlayerId(raw) ? raw.toLowerCase() : null;
+      const check = params.get('check');
+      if (check !== null) {
+        return guarded(async () => {
+          const name = cleanName(check);
+          let owner: NameOwner = 'none';
+          if (name) {
+            await ensureTable();
+            const [row] = await query(NAME_OWNER, [player, name]);
+            owner = row?.mine === true ? 'you' : Number(row?.entries) > 0 ? 'other' : 'none';
+          }
+          return json({ name, owner });
+        });
+      }
+      return guarded(async () => json(await boards(player)));
     },
 
     POST(request: Request): Promise<Response> {

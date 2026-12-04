@@ -1,4 +1,4 @@
-import { type Boards, type HoleResult, cleanName } from '../shared/leaderboard';
+import { type Boards, type HoleResult, type NameOwner, cleanName } from '../shared/leaderboard';
 
 /**
  * Talking to the score API. Builds for itch.io point at it with VITE_SCORES_URL (see .env.production);
@@ -57,6 +57,14 @@ async function call(init?: RequestInit): Promise<Boards> {
   const res = await fetch(URL + query, { ...init, signal: AbortSignal.timeout(10000) });
   if (!res.ok) throw new Error(`leaderboard: ${res.status}`);
   return (await res.json()) as Boards;
+}
+
+/** Whether a name is already on the board, and if so, whether it was posted from this device. */
+export async function checkName(name: string): Promise<NameOwner> {
+  const query = `?check=${encodeURIComponent(cleanName(name))}&player=${encodeURIComponent(stored(PLAYER_KEY) ?? '')}`;
+  const res = await fetch(URL + query, { signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error(`leaderboard: ${res.status}`);
+  return ((await res.json()) as { owner: NameOwner }).owner;
 }
 
 export function fetchBoards(): Promise<Boards> {

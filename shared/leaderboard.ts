@@ -57,6 +57,12 @@ export const BOARD_IDS = ['clean', 'all', 'fast'] as const;
 export type BoardId = (typeof BOARD_IDS)[number];
 export type Boards = Record<BoardId, Board>;
 
+/**
+ * Who a name on the board belongs to, as far as the asking device can tell: nobody yet, this
+ * device, or only other devices (someone else, or the same person in another browser).
+ */
+export type NameOwner = 'none' | 'you' | 'other';
+
 /** Everything the game's lettering can't draw (it's all capitals). */
 const UNDRAWABLE = /[^A-Z0-9 .,!?'\-+/:()]/g;
 

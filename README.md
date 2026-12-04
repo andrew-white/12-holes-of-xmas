@@ -68,7 +68,8 @@ boards: **Clean runs** only takes scorecards with no retries (every hole played 
 **All runs** takes every scorecard, ranked by strokes and then retries; **Fastest** ranks by time. Each
 device keeps its best entry on each board, so starting over to chase a clean run never costs a better
 card. A name appears once on each board, with its best entry from any device, so playing on a second
-browser doesn't list you twice.
+browser doesn't list you twice. Signing with a name that's already on the board from another browser turns
+**Post score** into **Update score**, and asks first: if it's someone else's name, add an initial.
 
 The time is time on the holes: the clock runs from arriving on a hole until the ball drops, over every
 attempt, and stops on the map (and while the tab is hidden). It always runs; the map's **Show timer** button
