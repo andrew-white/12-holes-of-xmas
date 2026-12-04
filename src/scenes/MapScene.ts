@@ -4,6 +4,7 @@ import { type MapMoon, mapMoon, moonGraphic } from '../art/mapOrnaments';
 import { beatPulse, music } from '../audio/music';
 import { isMuted, sfx, toggleMute, unlock } from '../audio/sfx';
 import type { HoleDef } from '../holes/types';
+import { formatDiff } from '../art/scorecard';
 import { leaderboardEnabled } from '../leaderboard';
 import { clearProgress, formatTime, hasProgress, isUnlocked, loadProgress, setDevUnlockAll, setTimerShown, timerShown, totalTime } from '../progress';
 import { addStarfield } from '../starfield';
@@ -221,13 +222,15 @@ export class MapScene extends ex.Scene {
       a.on('pointerup', () => this.play(hole));
       add(a);
 
-      // Hole number / best score under the ornament
-      const label = best[hole.id] !== undefined ? `${best[hole.id]}` : `${hole.id}`;
-      const lt = text(label, 15, best[hole.id] !== undefined ? GOLD : FROST);
-      const labelActor = new ex.Actor({ pos: pos.add(ex.vec(0, isStar ? 50 : ORNAMENT_R + 8)), z: 3 });
-      labelActor.graphics.use(lt);
-      if (state === 'locked') labelActor.graphics.opacity = LOCKED_OPACITY;
-      add(labelActor);
+      // Once a hole's played, its best score against par sits under the ornament. (Hole numbers
+      // aren't shown: the tag says which hole you're pointing at, and a stroke count beside them
+      // read as another hole number.)
+      if (best[hole.id] !== undefined) {
+        const diff = best[hole.id] - hole.par;
+        const score = new ex.Actor({ pos: pos.add(ex.vec(0, isStar ? 50 : ORNAMENT_R + 8)), z: 3 });
+        score.graphics.use(text(diff === 0 ? 'Par' : formatDiff(diff), 15, GOLD, { weight: 1.9 }));
+        add(score);
+      }
 
       const moon = mapMoon(hole.id);
       if (moon) {
