@@ -3,10 +3,12 @@ import { drawLine, lineWidth } from './lettering';
 
 /**
  * The final scorecard, inked onto paper: column headings, then one row per hole with its number
- * and name, dot leaders, its score against par, and how many times it was retried.
+ * and name, dot leaders, its score against par, and how many times it was retried. The
+ * leaderboard uses the same rows, with a rank in place of the hole number.
  */
 
 export interface ScoreRow {
+  /** The number at the left: the hole, or the rank on the leaderboard. */
   id: number;
   name: string;
   /** Best strokes minus par. */
@@ -38,10 +40,10 @@ function centred(ctx: CanvasRenderingContext2D, str: string, x: number, y: numbe
 
 export const HEADER_HEIGHT = 26;
 
-export function scorecardHeader(width: number): ex.Canvas {
+export function scorecardHeader(width: number, first = 'Hole'): ex.Canvas {
   return canvas(width, HEADER_HEIGHT, (ctx) => {
     const cap = 10;
-    drawLine(ctx, 'Hole', 4, 6, cap, { color: HEAD, weight: 1.6 });
+    drawLine(ctx, first, 4, 6, cap, { color: HEAD, weight: 1.6 });
     centred(ctx, 'Score', width * SCORE_AT, 6, cap, HEAD, 1.6);
     centred(ctx, 'Retries', width * RETRIES_AT, 6, cap, HEAD, 1.6);
     ctx.strokeStyle = 'rgba(74, 36, 20, 0.35)';
@@ -53,7 +55,8 @@ export function scorecardHeader(width: number): ex.Canvas {
   });
 }
 
-export function scorecardRow(row: ScoreRow, width: number, height: number, banded: boolean): ex.Canvas {
+/** `mine` marks the player's own row on the leaderboard with a highlighter wash. */
+export function scorecardRow(row: ScoreRow, width: number, height: number, banded: boolean, mine = false): ex.Canvas {
   return canvas(width, height, (ctx) => {
     const cap = Math.round(height * 0.5);
     const y = (height - cap) / 2;
@@ -67,6 +70,10 @@ export function scorecardRow(row: ScoreRow, width: number, height: number, bande
     if (banded) {
       ctx.fillStyle = 'rgba(160, 110, 50, 0.1)';
       ctx.fillRect(0, 0, width, height);
+    }
+    if (mine) {
+      ctx.fillStyle = 'rgba(255, 205, 70, 0.42)';
+      ctx.fillRect(0, 1, width, height - 2);
     }
     const num = `${row.id}.`;
     drawLine(ctx, num, numberW - lineWidth(num, cap, 1.6), y, cap, { color: INK, weight: 1.6 });
@@ -84,5 +91,38 @@ export function scorecardRow(row: ScoreRow, width: number, height: number, bande
 
     centred(ctx, formatDiff(row.diff), scoreX, y, cap, SCORE_COLOR, 1.8);
     centred(ctx, `${row.retries}`, width * RETRIES_AT, y, cap, RETRY_COLOR, 1.8);
+  });
+}
+
+/** The blank you sign your name in: a faint box ruled underneath, darker while you're typing. */
+export function nameBlank(width: number, height: number, active: boolean): ex.Canvas {
+  return canvas(width, height, (ctx) => {
+    ctx.fillStyle = active ? 'rgba(255, 250, 235, 0.75)' : 'rgba(160, 110, 50, 0.1)';
+    ctx.fillRect(0, 0, width, height - 3);
+    ctx.strokeStyle = active ? 'rgba(165, 29, 45, 0.85)' : 'rgba(74, 36, 20, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, height - 2);
+    ctx.lineTo(width, height - 2);
+    ctx.stroke();
+  });
+}
+
+/** One side of the leaderboard's toggle: red and underlined when it's the board showing. */
+export function boardTab(label: string, active: boolean, hover: boolean): ex.Canvas {
+  const cap = 13;
+  const weight = active ? 1.9 : 1.6;
+  const width = Math.ceil(lineWidth(label, cap, 1.9)) + 12;
+  return canvas(width, 34, (ctx) => {
+    const color = active ? '#a51d2d' : hover ? INK : 'rgba(74, 36, 20, 0.55)';
+    drawLine(ctx, label, (width - lineWidth(label, cap, weight)) / 2, 8, cap, { color, weight });
+    if (active || hover) {
+      ctx.strokeStyle = active ? 'rgba(165, 29, 45, 0.8)' : 'rgba(74, 36, 20, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(4, 29);
+      ctx.lineTo(width - 4, 29);
+      ctx.stroke();
+    }
   });
 }

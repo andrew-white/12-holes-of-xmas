@@ -10,9 +10,11 @@
     "package": "npm run build && rm -f twelve-holes-of-christmas.zip && cd dist && zip -rq -X ../twelve-holes-of-christmas.zip . -x '*.DS_Store' && cd .. && echo 'Created twelve-holes-of-christmas.zip (upload to itch.io as HTML)'"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "excalibur": "1.0.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   }

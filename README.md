@@ -61,6 +61,30 @@ Run `npm run package`, then on the itch project page set **Kind of project** to 
 tick **This file will be played in the browser**, set the viewport to **1280 × 720**, and enable the
 fullscreen button. The build uses relative paths, so it also works on any static host.
 
+## Leaderboard
+
+After the last hole, players can sign the scorecard and post it to a shared leaderboard. There are two
+boards: **Clean runs** only takes scorecards with no retries (every hole played once), ranked by strokes;
+**All runs** takes every scorecard, ranked by strokes and then retries. Each device keeps its best entry
+on each board, so starting over to chase a clean run never costs a better card.
+
+The board is a small API (`api/scores.ts`) on Vercel with a Neon Postgres database. The table is created
+on first use. In development, `npm run dev` serves the same API itself from a local Postgres (PGlite, kept in
+`node_modules/.cache/scores-dev`), so the whole flow works offline.
+
+To set it up:
+
+1. On Vercel, import this GitHub repo as a new project (it detects Vite) and deploy.
+2. In the project's **Storage** tab, create a **Neon** database and connect it to the project. That sets
+   `DATABASE_URL`. Redeploy, then check that `https://<your-domain>/api/scores` returns
+   both boards, empty:
+   `{"clean":{"top":[],"you":null,"players":0},"all":{"top":[],"you":null,"players":0}}`.
+3. Create `.env.production` containing `VITE_SCORES_URL=https://<your-domain>/api/scores`, then run
+   `npm run package` and upload the zip to itch.io as usual.
+
+Builds without `VITE_SCORES_URL` have no leaderboard, and the scorecard works on its own. To remove an
+entry, use Neon's SQL editor, e.g. `delete from scores where name = 'SOME NAME';`.
+
 ## Project layout
 
 ```
@@ -78,7 +102,13 @@ src/
   audio/sfx.ts         Sound effects, synthesized with Web Audio (no audio files)
   audio/music.ts       Chiptune sequencer: pulse/triangle/noise channels, like an NES
   audio/songs.ts       The soundtrack, written as text (map theme, one loop per hole, clear jingle)
-  progress.ts          Best scores in localStorage
+  progress.ts          Best scores and retries in localStorage
+  leaderboard.ts       Posting to and fetching the leaderboard
+  scenes/ScorecardScene.ts  The final scorecard and the leaderboard
+api/
+  scores.ts            The leaderboard endpoint on Vercel (GET the board, POST a scorecard)
+  _scores.ts           Its logic and SQL, shared with the dev server
+shared/leaderboard.ts  Rules both sides agree on: names, limits, validation
 docs/DESIGN.md         Design notes and hole lineup
 tools/balance-check.js Hole balance checker (see below)
 ```
